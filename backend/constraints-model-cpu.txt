@@ -1,0 +1,12 @@
+# Reproducible Phase 2 CPU validation stack (Python 3.13 on Windows).
+# Constraints do not install packages or download models by themselves.
+# Install torch from the official CPU index first; see README.md.
+torch==2.7.1
+sentence-transformers==5.1.1
+transformers==4.53.3
+tokenizers==0.21.4
+huggingface-hub==0.36.2
+numpy==2.2.6
+scipy==1.15.3
+scikit-learn==1.6.1
+regex==2024.11.6

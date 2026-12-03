@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "nce-python-three-repository-v1",
+  "repositories": [
+    {"repo_id": "itsdangerous", "source": "https://github.com/pallets/itsdangerous", "commit_sha": "672971d66a2ef9f85151e53283113f33d642dabd"},
+    {"repo_id": "schedule", "source": "https://github.com/dbader/schedule", "commit_sha": "82a43db1b938d8fdf60103bd41f329e06c8d3651"},
+    {"repo_id": "markupsafe", "source": "https://github.com/pallets/markupsafe", "commit_sha": "4e111271b1494995708a9e878a10829b5e10c7ba"}
+  ]
+}

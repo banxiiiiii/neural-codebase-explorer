@@ -1,9 +1,17 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api.js";
-import type { IndexJob, Repository, SearchResponse, SearchResult, SourceFile } from "./api.js";
-import { CodeLines, ResultCard } from "./results.js";
+import type { AvailableSearchMode, ImportSourceType, IndexJob, Repository, SearchResult } from "./api.js";
+import { modeLabel, SearchControls } from "./search-controls.js";
+import { RepositoryImportForm } from "./imports.js";
+import { ResultCard } from "./results.js";
+import { SearchSession } from "./search-session.js";
+import { monitorIndexJob } from "./indexing.js";
+import { SourcePreview } from "./source-preview.js";
+import { DiagnosticsPanel } from "./diagnostics.js";
+import { ExplanationPanel } from "./explanations.js";
+import type { DiagnosticsResponse } from "./api.js";
 import "./style.css";
 
 const SAMPLE_QUERY = "Where do we normalize inputs before forecasting?";
@@ -25,8 +33,6 @@ const EXAMPLE: SearchResult = {
   ].join("\n"),
 };
 
-type Preview = { result: SearchResult; file?: SourceFile };
-
 function message(error: unknown) {
   return error instanceof Error ? error.message : "Unexpected error.";
 }
@@ -36,93 +42,126 @@ function App() {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repoId, setRepoId] = useState("");
   const [path, setPath] = useState("sample_python_repo");
+  const [sourceType, setSourceType] = useState<ImportSourceType>("local");
+  const [gitUrl, setGitUrl] = useState("");
   const [query, setQuery] = useState(SAMPLE_QUERY);
+  const [searchMode, setSearchMode] = useState<AvailableSearchMode>("dense");
   const [job, setJob] = useState<IndexJob>();
   const [importing, setImporting] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [response, setResponse] = useState<SearchResponse>();
-  const [preview, setPreview] = useState<Preview>();
+  const [session] = useState(() => new SearchSession(api));
+  const { searching, response, preview, error: searchError, mode: resultMode } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [error, setError] = useState("");
-  const previewRequest = useRef(0);
-  const previewPanel = useRef<HTMLElement>(null);
-  const previewId = preview?.result.chunk_id;
+  const [snapshotDiagnostics, setSnapshotDiagnostics] = useState<DiagnosticsResponse>();
+  const [jobDiagnostics, setJobDiagnostics] = useState<DiagnosticsResponse>();
+  const [diagnosticsError, setDiagnosticsError] = useState("");
+  const [jobDetailsError, setJobDetailsError] = useState("");
+  const sourceOpener = useRef<HTMLElement | null>(null);
+  const importRequest = useRef<AbortController | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [loadingRepositories, setLoadingRepositories] = useState(true);
   const active = repositories.filter((repo) => repo.active_index_version !== null);
+  const detailsVersion = response?.repo_id === repoId ? response.index_version
+    : repositories.find((repo) => repo.repo_id === repoId)?.active_index_version;
 
   useEffect(() => {
-    if (previewId) previewPanel.current?.scrollIntoView({ block: "nearest" });
-  }, [previewId]);
+    let current = true;
+    setSnapshotDiagnostics(undefined);
+    setDiagnosticsError("");
+    if (repoId && detailsVersion) {
+      api.diagnostics(repoId, detailsVersion).then((details) => {
+        if (current) setSnapshotDiagnostics(details);
+      }).catch((err: unknown) => { if (current) setDiagnosticsError(message(err)); });
+    }
+    return () => { current = false; };
+  }, [repoId, detailsVersion]);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([api.health(), api.repositories()]).then(([health, repos]) => {
+    setLoadingRepositories(true); setError("");
+    api.health().then((health) => { if (mounted) setModel(health.embedding_model); }).catch(() => {});
+    api.repositories().then((repos) => {
       if (!mounted) return;
-      setModel(health.embedding_model);
       setRepositories(repos);
-      setRepoId(repos.find((repo) => repo.active_index_version)?.repo_id ?? "");
-    }).catch((err: unknown) => { if (mounted) setError(message(err)); });
+      setRepoId((previous) => repos.some((repo) => repo.repo_id === previous && repo.active_index_version)
+        ? previous : repos.find((repo) => repo.active_index_version)?.repo_id ?? "");
+    }).catch((error: unknown) => { if (mounted) setError(message(error)); })
+      .finally(() => { if (mounted) setLoadingRepositories(false); });
     return () => { mounted = false; };
-  }, []);
+  }, [refresh]);
+
+  useEffect(() => () => { session.reset(); importRequest.current?.abort(); }, [session]);
 
   function clearResults() {
-    previewRequest.current++;
-    setPreview(undefined);
-    setResponse(undefined);
+    session.reset();
   }
 
   async function importRepository(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setImporting(true);
+    const control = new AbortController();
+    importRequest.current?.abort(); importRequest.current = control;
+    setImporting(true); clearResults();
     setError("");
     setJob(undefined);
+    setJobDiagnostics(undefined);
+    setJobDetailsError("");
     try {
-      const imported = await api.import(path.trim());
-      let state = await api.job(imported.job_id);
-      setJob(state);
-      while (state.status !== "COMPLETED" && state.status !== "FAILED") {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        state = await api.job(imported.job_id);
-        setJob(state);
-      }
-      if (state.status === "FAILED") throw new Error(state.error ?? "Indexing failed.");
-      setRepositories(await api.repositories());
-      setRepoId(imported.repo_id);
-      clearResults();
+      const imported = await api.import((sourceType === "local" ? path : gitUrl).trim(), sourceType);
+      control.signal.throwIfAborted();
+      setJob({ ...imported, status: "QUEUED", progress: 0, error: null });
+      await trackJob(imported.job_id, control.signal);
     } catch (err) {
-      setError(message(err));
+      if (!control.signal.aborted) setError(message(err));
     } finally {
-      setImporting(false);
+      if (!control.signal.aborted) setImporting(false);
+    }
+  }
+
+  async function trackJob(jobId: string, signal: AbortSignal) {
+    const state = await monitorIndexJob(jobId, api.job, setJob, signal);
+    try {
+      const details = await api.jobDiagnostics(jobId);
+      signal.throwIfAborted();
+      setJobDiagnostics(details);
+    } catch (err) {
+      if (!signal.aborted) setJobDetailsError(message(err));
+    }
+    signal.throwIfAborted();
+    if (state.status === "FAILED") throw new Error(state.error ?? "Indexing failed.");
+    const repos = await api.repositories();
+    signal.throwIfAborted();
+    setRepositories(repos);
+    setRepoId(state.repo_id);
+    clearResults();
+  }
+
+  async function resumeJob() {
+    if (!job) return;
+    const control = new AbortController();
+    importRequest.current?.abort(); importRequest.current = control;
+    setImporting(true); setError(""); setJobDetailsError("");
+    try {
+      await trackJob(job.job_id, control.signal);
+    } catch (err) {
+      if (!control.signal.aborted) setError(message(err));
+    } finally {
+      if (!control.signal.aborted) setImporting(false);
     }
   }
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!repoId || !query.trim()) return;
-    setSearching(true);
     setError("");
-    clearResults();
-    try {
-      setResponse(await api.search({ repo_id: repoId, query: query.trim(), mode: "dense" }));
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setSearching(false);
-    }
+    await session.search({ repo_id: repoId, query: query.trim(), mode: searchMode });
   }
 
   async function openSource(result: SearchResult) {
-    if (!response) return;
-    const request = ++previewRequest.current;
-    setPreview({ result });
-    setError("");
-    try {
-      const file = await api.source(response.repo_id, result.file_path, response.index_version);
-      if (request === previewRequest.current) setPreview({ result, file });
-    } catch (err) {
-      if (request === previewRequest.current) {
-        setPreview(undefined);
-        setError(message(err));
-      }
-    }
+    sourceOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    await session.open(result);
+  }
+  function closeSource() {
+    session.closeSource();
+    if (sourceOpener.current?.isConnected) sourceOpener.current.focus();
   }
 
   return (
@@ -137,54 +176,57 @@ function App() {
       <div className="layout">
         <aside className="panel">
           <h2>Repository</h2>
-          <form onSubmit={importRepository}>
-            <label htmlFor="path">Folder in the allowed workspace</label>
-            <input id="path" value={path} maxLength={4096} onChange={(event) => setPath(event.target.value)} />
-            <button disabled={importing || searching || !path.trim()}>Index folder</button>
-          </form>
+          <RepositoryImportForm sourceType={sourceType} source={sourceType === "local" ? path : gitUrl}
+            disabled={importing || searching} onType={setSourceType}
+            onSource={sourceType === "local" ? setPath : setGitUrl} onSubmit={importRepository} />
           <div className="job" role="status">
             {importing && !job && "Starting import…"}
             {job && <><span>Indexing: {job.status.toLowerCase()}</span>
               {job.progress !== null && <progress aria-label="Indexing progress" value={job.progress} max={1} />}
             </>}
           </div>
+          {job && !importing && !["COMPLETED", "FAILED"].includes(job.status) && <>
+            <p>Live status updates stopped. The backend job may still be running.</p>
+            <button type="button" className="secondary" onClick={resumeJob}>Check indexing status</button>
+          </>}
+          {jobDiagnostics && <DiagnosticsPanel response={jobDiagnostics} />}
+          {jobDetailsError && <p role="alert">Indexing details: {jobDetailsError}</p>}
           <label htmlFor="repo">Search repository</label>
-          <select id="repo" value={repoId} disabled={importing || searching || !active.length}
+          <select id="repo" value={repoId} disabled={searching || !active.length}
             onChange={(event) => { setRepoId(event.target.value); clearResults(); }}>
             <option value="">Select an indexed folder</option>
             {active.map((repo) => <option key={repo.repo_id} value={repo.repo_id}>{repo.source}</option>)}
           </select>
+          <button type="button" className="secondary refresh" disabled={importing || searching || loadingRepositories}
+            onClick={() => { clearResults(); setRefresh((value) => value + 1); }}>Refresh repositories</button>
+          {loadingRepositories && <p role="status">Loading repositories…</p>}
+          {!loadingRepositories && !active.length && <p>No completed indexes yet. Import a Python repository to begin.</p>}
         </aside>
         <section className="panel search-panel" aria-label="Code search">
           <h2>Search code</h2>
-          <form className="search-form" onSubmit={search}>
-            <div>
-              <label htmlFor="query">What are you looking for?</label>
-              <input type="search" id="query" value={query} maxLength={1000}
-                onChange={(event) => setQuery(event.target.value)} />
-            </div>
-            <button disabled={importing || searching || !repoId || !query.trim()}>Search</button>
-          </form>
+          <SearchControls query={query} mode={searchMode} onQuery={(value) => { clearResults(); setQuery(value); }}
+            disabled={searching || !repoId} onSubmit={search}
+            onMode={(mode) => { setSearchMode(mode); clearResults(); }} />
           {error && <p className="error" role="alert">{error}</p>}
+          {searchError && <p className="error" role="alert">{searchError}</p>}
+          {importing && repoId && <p role="status">Indexing continues in the background. Searches use the last completed index.</p>}
+          {snapshotDiagnostics?.repo_id === repoId && snapshotDiagnostics.index_version === detailsVersion
+            && <DiagnosticsPanel response={snapshotDiagnostics} />}
+          {diagnosticsError && <p role="alert">Index details: {diagnosticsError}</p>}
           {searching && <p role="status">Searching…</p>}
           {!repoId && !searching && <div className="results">
             <h2>Example result</h2>
             <ResultCard result={EXAMPLE} />
           </div>}
-          {response && <div className="results">
+          {response && <div className="results" aria-live="polite">
             <h2>{response.results.length ? `${response.results.length} results` : "No results"}</h2>
-            {response.results.map((result) => <ResultCard key={result.chunk_id} result={result} onOpen={openSource} />)}
+            <p>{modeLabel(resultMode ?? "dense")} · {response.latency_ms.toFixed(1)} ms · {response.query}</p>
+            {!response.results.length && <p>Try a function name, a filename, different wording, or another search mode.</p>}
+            {response.results.map((result) => <ResultCard key={result.chunk_id} result={result} onOpen={openSource}
+              repository={repositories.find((repo) => repo.repo_id === response.repo_id)} />)}
           </div>}
-          {preview && <section ref={previewPanel} className="preview" aria-label="Indexed source">
-            <header className="result-header">
-              <h2>{preview.result.file_path}</h2>
-              <button type="button" className="secondary"
-                onClick={() => { previewRequest.current++; setPreview(undefined); }}>Close source</button>
-            </header>
-            {preview.file
-              ? <CodeLines code={preview.file.code} highlight={preview.result} />
-              : <p role="status">Loading source…</p>}
-          </section>}
+          {preview && <SourcePreview {...preview} onClose={closeSource} />}
+          <ExplanationPanel repoId={repoId} indexVersion={detailsVersion} question={query} mode={searchMode} />
         </section>
       </div>
     </main>

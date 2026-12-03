@@ -1,0 +1,232 @@
+{
+  "recorded_at_utc": "2026-11-28T19:29:20.868038+00:00",
+  "purpose": "Original fixture feasibility probe; not a held-out retrieval benchmark",
+  "embedding": {
+    "model_id": "jinaai/jina-code-embeddings-0.5b",
+    "revision": "4db235132dafbe56a8b9c5f59b59795ecf58a4a7",
+    "dimension": 896,
+    "document_prompt": "Candidate code snippet:\n",
+    "query_prompt": "Find the most relevant code snippet given the following query:\n",
+    "max_tokens": 2048,
+    "normalization": "model-l2-and-l2-in-retrieval",
+    "device": "cpu",
+    "dtype": "float32",
+    "attention": "sdpa",
+    "pooling": "last-token"
+  },
+  "chunking_version": "python-definitions-v1",
+  "fixture_sha256": {
+    "forecast.py": "180b632a08d7fa6b820347e71f40aa4ac0ff3890581536c9df94bf9cc08a2f0f",
+    "report.py": "b1e0aa195ccfcdadaec4eb473cfb73697f1fc6777c35dc4f3121af640887ed6d"
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.17",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 20,
+    "physical_cpus": 14,
+    "system_ram_bytes": 16785870848,
+    "torch_threads": 4,
+    "torch_runtime": "2.7.1+cpu",
+    "packages": {
+      "torch": "2.7.1+cpu",
+      "sentence-transformers": "5.1.1",
+      "transformers": "4.53.3",
+      "numpy": "2.2.6",
+      "scipy": "1.15.3",
+      "scikit-learn": "1.6.1",
+      "tokenizers": "0.21.4",
+      "huggingface-hub": "0.36.2",
+      "regex": "2024.11.6",
+      "psutil": "7.2.2"
+    }
+  },
+  "measurements": {
+    "load_seconds_including_uncached_download": 87.82314329999963,
+    "cache_bytes_before": 0,
+    "cache_bytes_after": 992557189,
+    "document_count": 5,
+    "document_embedding_seconds": 0.8398509999997259,
+    "documents_per_second": 5.953436978704118,
+    "dense_build_seconds": 0.0005869999999958964,
+    "effective_batch_size": 4,
+    "query_repeats_per_probe": 3,
+    "warm_query_latency_p50_ms": 113.89890000009473,
+    "warm_query_latency_p95_ms": 169.6790000000874,
+    "baseline_process_rss_bytes": 195911680,
+    "peak_sampled_process_rss_bytes": 3288567808,
+    "memory_sampling_interval_seconds": 0.02
+  },
+  "probes": [
+    {
+      "query": "Where do we normalize inputs before forecasting?",
+      "expected_symbol": "normalize_inputs",
+      "expected_in_top3": true,
+      "top1_correct": true,
+      "latency_ms": [
+        90.09910000031596,
+        92.50959999963015,
+        110.81790000025649
+      ],
+      "results": [
+        {
+          "symbol_name": "normalize_inputs",
+          "file_path": "forecast.py",
+          "start_line": 1,
+          "end_line": 5,
+          "score": 0.7162985101140238
+        },
+        {
+          "symbol_name": "Forecast.predict",
+          "file_path": "forecast.py",
+          "start_line": 13,
+          "end_line": 16,
+          "score": 0.406142508592643
+        },
+        {
+          "symbol_name": "Forecast.__init__",
+          "file_path": "forecast.py",
+          "start_line": 9,
+          "end_line": 11,
+          "score": 0.3363395059365431
+        }
+      ]
+    },
+    {
+      "query": "Which routine rescales observations using the training statistics?",
+      "expected_symbol": "normalize_inputs",
+      "expected_in_top3": true,
+      "top1_correct": true,
+      "latency_ms": [
+        114.20559999987745,
+        115.96340000005512,
+        100.28379999994286
+      ],
+      "results": [
+        {
+          "symbol_name": "normalize_inputs",
+          "file_path": "forecast.py",
+          "start_line": 1,
+          "end_line": 5,
+          "score": 0.4513360770790836
+        },
+        {
+          "symbol_name": "Forecast.predict",
+          "file_path": "forecast.py",
+          "start_line": 13,
+          "end_line": 16,
+          "score": 0.2844689482019508
+        },
+        {
+          "symbol_name": "Forecast.__init__",
+          "file_path": "forecast.py",
+          "start_line": 9,
+          "end_line": 11,
+          "score": 0.2498243286006785
+        }
+      ]
+    },
+    {
+      "query": "Where is the average of transformed observations used to estimate the next value?",
+      "expected_symbol": "Forecast.predict",
+      "expected_in_top3": true,
+      "top1_correct": true,
+      "latency_ms": [
+        113.89890000009473,
+        122.18620000021474,
+        124.8740999999427
+      ],
+      "results": [
+        {
+          "symbol_name": "Forecast.predict",
+          "file_path": "forecast.py",
+          "start_line": 13,
+          "end_line": 16,
+          "score": 0.446546239681524
+        },
+        {
+          "symbol_name": "normalize_inputs",
+          "file_path": "forecast.py",
+          "start_line": 1,
+          "end_line": 5,
+          "score": 0.35231443846090404
+        },
+        {
+          "symbol_name": "Forecast.__init__",
+          "file_path": "forecast.py",
+          "start_line": 9,
+          "end_line": 11,
+          "score": 0.24107687636205224
+        }
+      ]
+    },
+    {
+      "query": "Which helper builds a labeled count message?",
+      "expected_symbol": "format_summary",
+      "expected_in_top3": true,
+      "top1_correct": true,
+      "latency_ms": [
+        115.09939999996277,
+        169.6790000000874,
+        92.76030000000901
+      ],
+      "results": [
+        {
+          "symbol_name": "format_summary",
+          "file_path": "report.py",
+          "start_line": 1,
+          "end_line": 3,
+          "score": 0.3792695274226243
+        },
+        {
+          "symbol_name": "Report.heading",
+          "file_path": "report.py",
+          "start_line": 7,
+          "end_line": 9,
+          "score": 0.1793887320207759
+        },
+        {
+          "symbol_name": "Forecast.predict",
+          "file_path": "forecast.py",
+          "start_line": 13,
+          "end_line": 16,
+          "score": -0.02392024061497043
+        }
+      ]
+    },
+    {
+      "query": "Where is whitespace removed from a title and its letters capitalized?",
+      "expected_symbol": "Report.heading",
+      "expected_in_top3": true,
+      "top1_correct": true,
+      "latency_ms": [
+        102.58869999961462,
+        120.35990000003949,
+        111.15789999985282
+      ],
+      "results": [
+        {
+          "symbol_name": "Report.heading",
+          "file_path": "report.py",
+          "start_line": 7,
+          "end_line": 9,
+          "score": 0.1866948550069409
+        },
+        {
+          "symbol_name": "normalize_inputs",
+          "file_path": "forecast.py",
+          "start_line": 1,
+          "end_line": 5,
+          "score": 0.004764630212931689
+        },
+        {
+          "symbol_name": "format_summary",
+          "file_path": "report.py",
+          "start_line": 1,
+          "end_line": 3,
+          "score": -0.0016149237537911487
+        }
+      ]
+    }
+  ]
+}

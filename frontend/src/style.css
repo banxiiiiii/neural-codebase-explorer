@@ -28,6 +28,11 @@ aside form button { margin-top: .65rem; width: 100%; }
 .job + label { margin-top: 1.25rem; }
 .search-form { display: flex; gap: .65rem; align-items: end; }
 .search-form > div { flex: 1; min-width: 0; }
+.search-form > .search-mode { flex: 0 0 9rem; }
+@media (max-width: 700px) {
+  .search-form { flex-wrap: wrap; }
+  .search-form > div:first-child { flex-basis: 100%; }
+}
 .results, .preview { margin-top: 1.5rem; }
 .result { border: 1px solid #35463b; border-radius: .55rem; margin-bottom: .7rem; overflow: hidden; }
 .result-header { padding: .75rem; }
@@ -41,3 +46,17 @@ aside form button { margin-top: .65rem; width: 100%; }
 .line-number { display: inline-block; width: 3.5rem; text-align: right; padding-right: 1rem; color: #96a99a; user-select: none; }
 .error { color: #ffb5a8; }
 @media (max-width: 700px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+/* Bounded indexing reports remain collapsed until requested. */
+.diagnostics { margin: 1rem 0; overflow-wrap: anywhere; }
+.diagnostics summary { cursor: pointer; font-weight: 600; }
+.diagnostics h3 { font-size: 1rem; margin-bottom: .5rem; }
+.diagnostics ul { padding-left: 1.25rem; }
+.diagnostics li { margin-bottom: .4rem; }
+a { color: #a5dab6; }
+#source-type { margin-bottom: .8rem; }
+.explanations { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #35463b; overflow-wrap: anywhere; }
+.explanations button { white-space: normal; text-align: left; }
+.refresh { margin-top: .7rem; }
+.result-header { flex-wrap: wrap; }
+.preview { min-width: 0; }
+.preview:focus-visible { outline-offset: 5px; }

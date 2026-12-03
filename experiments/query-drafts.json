@@ -1,0 +1,77 @@
+{
+  "itsdangerous": {
+    "paths": {"encoding": "src/itsdangerous/encoding.py", "signer": "src/itsdangerous/signer.py", "serializer": "src/itsdangerous/serializer.py", "timed": "src/itsdangerous/timed.py", "url": "src/itsdangerous/url_safe.py", "json": "src/itsdangerous/_json.py"},
+    "queries": [
+      ["behavioral", "Where are missing padding characters restored before decoding a URL-safe base64 value?", [["encoding", "base64_decode", 3, "Restores padding to a multiple of four before URL-safe decoding and wraps invalid data."]]],
+      ["behavioral", "Which routine returns the original bytes only after checking the signature suffix?", [["signer", "Signer.unsign", 3, "Splits the final separator, validates the suffix, returns the payload or raises BadSignature."]]],
+      ["behavioral", "Find the code that compresses a serialized payload only when it becomes shorter and marks compressed data with a leading dot.", [["url", "URLSafeSerializerMixin.dump_payload", 3, "Compares compressed length, base64-encodes the chosen bytes, and prefixes compressed output."]]],
+      ["behavioral", "Where does payload deserialization convert UTF-8 for a text serializer and preserve the original exception in BadPayload?", [["serializer", "Serializer.load_payload", 3, "Chooses text/bytes loading and wraps deserialization exceptions with original_error."]]],
+      ["conceptual", "Which implementation computes the authentication digest from a key, message, and configured digest function?", [["signer", "HMACAlgorithm.get_signature", 3, "Calls hmac.new with key, value, digest method and returns digest bytes."]]],
+      ["conceptual", "Where is a correctly signed timestamp rejected when its age exceeds a limit or lies in the future?", [["timed", "TimestampSigner.unsign", 3, "Validates max_age and negative age after signature and timestamp decoding.", 72]]],
+      ["conceptual", "Find signature verification that tries rotated secret keys from newest to oldest.", [["signer", "Signer.verify_signature", 3, "Iterates reversed secret_keys and checks the algorithm for each derived key."]]],
+      ["conceptual", "Which class combines timestamp-aware serialization with a URL-safe encoded representation?", [["url", "URLSafeTimedSerializer", 3, "Its bases combine URLSafeSerializerMixin and TimedSerializer."]]],
+      ["exact_symbol", "Locate int_to_bytes in encoding.py.", [["encoding", "int_to_bytes", 3, "The exact helper packs an integer and removes leading zero bytes."]]],
+      ["exact_symbol", "Find the implementation of Serializer.loads.", [["serializer", "Serializer.loads", 3, "The named method tries configured unsigners and deserializes a validated payload."]]],
+      ["exact_symbol", "Locate Signer.derive_key.", [["signer", "Signer.derive_key", 3, "The exact method selects concat, django-concat, hmac, or none key derivation."]]],
+      ["exact_symbol", "Find Serializer.loads_unsafe and its low-level implementation.", [["serializer", "Serializer.loads_unsafe", 3, "Public debugging entry delegates to the unsafe helper."], ["serializer", "Serializer._loads_unsafe_impl", 2, "Helper returns signature validity with recovered payload or None."]]],
+      ["configuration", "Where are separator, salt, digest algorithm, and key derivation defaults configured for a signer?", [["signer", "Signer.__init__", 3, "Constructor validates separator and selects salt, digest, derivation and algorithm defaults."]]],
+      ["configuration", "Which serializer constructor accepts signer kwargs, fallback signers, and an alternative serializer?", [["serializer", "Serializer.__init__", 3, "Implementation stores configured serializer, signer and fallback parameters.", 190]]],
+      ["configuration", "Where can a signed-object load set max_age and request the signing timestamp in the returned result?", [["timed", "TimedSerializer.loads", 3, "Accepts max_age and return_timestamp and forwards time validation to the signer."]]],
+      ["configuration", "Which JSON wrapper supplies compact separators and disables ASCII escaping unless those options are overridden?", [["json", "_CompactJSON.dumps", 3, "Uses setdefault for ensure_ascii and separators before delegating to json.dumps."]]],
+      ["navigation", "Where is a signer instantiated with the serializer's secret keys, selected salt, and signer keyword arguments?", [["serializer", "Serializer.make_signer", 3, "Constructs self.signer from the serializer's captured configuration."]]],
+      ["navigation", "Find the iterator that yields the current signer and constructs fallback signers for each available secret key.", [["serializer", "Serializer.iter_unsigners", 3, "Yields make_signer then expands dict, tuple, or class fallback definitions."]]],
+      ["navigation", "Trace serialized object signing from the serializer entry point to the signer that appends the signature.", [["serializer", "Serializer.dumps", 3, "Serializes then invokes make_signer(...).sign(payload)."], ["signer", "Signer.sign", 2, "Appends separator and generated signature to payload bytes."]]],
+      ["navigation", "Which signature helper derives a key, delegates cryptographic signing, and URL-encodes the resulting digest?", [["signer", "Signer.get_signature", 3, "Connects derive_key, algorithm.get_signature, and base64_encode."], ["signer", "HMACAlgorithm.get_signature", 2, "Default algorithm produces the underlying HMAC digest."]]]
+    ]
+  },
+  "schedule": {
+    "paths": {"main": "schedule/__init__.py"},
+    "queries": [
+      ["behavioral", "Where are due jobs sorted and executed once rather than replaying every missed interval?", [["main", "Scheduler.run_pending", 3, "Filters should_run, sorts runnable jobs and explicitly documents no missed-run replay."]]],
+      ["behavioral", "Which job execution method checks cancellation deadlines, calls the callback, and immediately computes another run time?", [["main", "Job.run", 3, "Checks overdue status before and after invoking job_func and reschedules."]]],
+      ["behavioral", "Where are job tags required to be hashable and deduplicated before being stored?", [["main", "Job.tag", 3, "Validates Hashable tags and updates a set."]]],
+      ["behavioral", "Find code that deletes all scheduled jobs or only the jobs carrying a selected tag.", [["main", "Scheduler.clear", 3, "Deletes the full job list or retains jobs without the requested tag."], ["main", "clear", 2, "Module-level entry delegates tag deletion to the default scheduler."]]],
+      ["conceptual", "Which scheduler method runs every job regardless of whether it is due and spaces executions with a configurable delay?", [["main", "Scheduler.run_all", 3, "Iterates a copy of all jobs and sleeps delay_seconds between calls."]]],
+      ["conceptual", "Where is job readiness determined by comparing the current datetime with next_run?", [["main", "Job.should_run", 3, "Property asserts a scheduled next_run and compares it to now."]]],
+      ["conceptual", "Find daylight-saving offset correction that tries to preserve wall-clock time and handles a nonexistent local time.", [["main", "Job._correct_utc_offset", 3, "Normalizes offsets, adjusts wall time and compensates for a DST gap."]]],
+      ["conceptual", "Which helper advances a date to the nearest requested weekday without moving a date already on that weekday?", [["main", "_move_to_next_weekday", 3, "Uses weekday difference and adds seven only when the target weekday has passed."]]],
+      ["exact_symbol", "Locate Job.to, the randomized-interval configuration method.", [["main", "Job.to", 3, "Stores the latest inclusive interval bound."]]],
+      ["exact_symbol", "Find the implementation of Job.until.", [["main", "Job.until", 3, "Converts supported deadlines into cancel_after and rejects past deadlines."]]],
+      ["exact_symbol", "Locate the repeat decorator that registers the decorated function as a job.", [["main", "repeat", 3, "Returns a decorator that invokes job.do and returns the original function."]]],
+      ["exact_symbol", "Find Job._decode_datetimestr.", [["main", "Job._decode_datetimestr", 3, "Tries strptime formats until one succeeds, returning None after all fail."]]],
+      ["configuration", "Where does at-time configuration validate daily, hourly, or minutely time strings and optionally resolve a timezone?", [["main", "Job.at", 3, "Validates units and time patterns, resolves pytz input, and stores at_time."]]],
+      ["configuration", "Which property selects Monday and rejects weekday scheduling for an interval other than one week?", [["main", "Job.monday", 3, "Checks interval==1, records start_day and selects weeks."]]],
+      ["configuration", "Where does selecting seconds set the job's unit while preserving fluent chaining?", [["main", "Job.seconds", 3, "Sets unit to seconds and returns the same job."]]],
+      ["configuration", "Find initial job configuration for interval, optional scheduler, tags, next-run state, and cancellation deadline.", [["main", "Job.__init__", 3, "Constructor initializes interval, scheduler and scheduling state fields."]]],
+      ["navigation", "Trace the module-level pending-jobs entry point to the default scheduler's due-job loop.", [["main", "run_pending", 3, "Module function forwards to default_scheduler.run_pending."], ["main", "Scheduler.run_pending", 2, "The delegated scheduler method implements the loop."]]],
+      ["navigation", "Where is a callback wrapped with its arguments, scheduled, then added to its owning scheduler?", [["main", "Job.do", 3, "Builds functools.partial, calls _schedule_next_run and appends to scheduler.jobs."], ["main", "Job._schedule_next_run", 2, "Computes the callback's initial future run time."]]],
+      ["navigation", "Which scheduler bridge removes a job when its callback returns the CancelJob sentinel?", [["main", "Scheduler._run_job", 3, "Calls Job.run and recognizes a CancelJob instance or class."], ["main", "Scheduler.cancel_job", 2, "Removes the job from the registered list."]]],
+      ["navigation", "Trace next-run calculation through weekday selection, at-time movement, and UTC-offset correction.", [["main", "Job._schedule_next_run", 3, "Orchestrates interval, weekday, at-time and timezone calculations."], ["main", "Job._move_to_at_time", 2, "Applies configured time components before offset correction."], ["main", "Job._correct_utc_offset", 2, "Corrects the resulting timezone offset."]]]
+    ]
+  },
+  "markupsafe": {
+    "paths": {"main": "src/markupsafe/__init__.py", "native": "src/markupsafe/_native.py"},
+    "queries": [
+      ["behavioral", "Where does escaping honor an object's __html__ method and otherwise replace HTML-sensitive characters?", [["main", "escape", 3, "Uses an existing __html__ representation or escapes string input via _escape_inner."]]],
+      ["behavioral", "Which escaping entry point treats None as empty output rather than the literal text None?", [["main", "escape_silent", 3, "Returns empty Markup for None, otherwise delegates to escape."]]],
+      ["behavioral", "Find code that removes HTML tags and comments, collapses whitespace, and then unescapes entities.", [["main", "Markup.striptags", 3, "Scans tags/comments, joins remaining text, normalizes spaces and calls unescape."]]],
+      ["behavioral", "Which method turns HTML entity references back into plain text without stripping surrounding tags?", [["main", "Markup.unescape", 3, "Calls html.unescape on the string representation."]]],
+      ["conceptual", "Where does an already-safe markup object's HTML representation return the object itself?", [["main", "Markup.__html__", 3, "Returns self, preserving the safe-string marker."]]],
+      ["conceptual", "Which concatenation implementation escapes the appended operand before preserving the markup subclass?", [["main", "Markup.__add__", 3, "Escapes supported appended values and reconstructs the current class."]]],
+      ["conceptual", "Find string conversion that preserves an existing safe-string object to avoid double escaping.", [["main", "soft_str", 3, "Only converts non-string objects; existing Markup is already a str subtype."]]],
+      ["conceptual", "Where does class-level escaping preserve the requested Markup subclass instead of always returning the base type?", [["main", "Markup.escape", 3, "Calls the module escape function and casts its result into cls when necessary."]]],
+      ["exact_symbol", "Locate Markup.join.", [["main", "Markup.join", 3, "Maps self.escape over input elements before joining."]]],
+      ["exact_symbol", "Find Markup.__mod__, the percent-formatting operator implementation.", [["main", "Markup.__mod__", 3, "Wraps tuple, mapping or scalar operands in escape-aware helpers."]]],
+      ["exact_symbol", "Locate Markup.replace.", [["main", "Markup.replace", 3, "Escapes the replacement value and preserves the subclass."]]],
+      ["exact_symbol", "Find _escape_inner in the pure Python _native.py implementation.", [["native", "_escape_inner", 3, "Replaces ampersand, angle brackets and quotation characters with HTML entities."]]],
+      ["configuration", "Where can markup construction select a byte-string encoding and decoding error policy?", [["main", "Markup.__new__", 3, "Passes encoding and errors to string construction when encoding is provided."]]],
+      ["configuration", "Which formatter handles __html_format__ and rejects a nonempty format specification for an object implementing only __html__?", [["main", "EscapeFormatter.format_field", 3, "Dispatches HTML-aware format methods and validates unsupported format specs."]]],
+      ["configuration", "Where can named formatting substitutions be supplied through a mapping rather than positional arguments?", [["main", "Markup.format_map", 3, "Passes an empty positional tuple and the mapping to EscapeFormatter.vformat."]]],
+      ["configuration", "Find the safe-string formatting hook that accepts an empty spec and rejects every nonempty spec.", [["main", "Markup.__html_format__", 3, "Checks format_spec, raises for nonempty input, otherwise returns self."]]],
+      ["navigation", "Trace brace-style markup formatting to the escape-aware field formatter.", [["main", "Markup.format", 3, "Constructs EscapeFormatter with self.escape and invokes vformat."], ["main", "EscapeFormatter.format_field", 2, "Formats each field and escapes its resulting value."]]],
+      ["navigation", "Which helpers make percent-format substitutions escape ordinary string and repr conversions?", [["main", "Markup.__mod__", 3, "Introduces _MarkupEscapeHelper around format arguments."], ["main", "_MarkupEscapeHelper.__str__", 2, "Escapes the wrapped object's string conversion."], ["main", "_MarkupEscapeHelper.__repr__", 2, "Escapes the wrapped object's repr conversion."]]],
+      ["navigation", "Locate both the public escaping dispatcher and the pure Python character-replacement backend it can call.", [["main", "escape", 3, "Dispatches strings to _escape_inner and preserves trusted HTML objects."], ["native", "_escape_inner", 3, "Provides the Python fallback implementation of character replacement."]]],
+      ["navigation", "Where does joining safe strings route every input through the current class's escape method?", [["main", "Markup.join", 3, "Uses map(self.escape, iterable) before joining."], ["main", "Markup.escape", 2, "Preserves subclass type after calling the global escape routine."]]]
+    ]
+  }
+}

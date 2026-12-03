@@ -3,15 +3,24 @@
 The backend Pydantic models in `backend/app/schemas/` are the source of truth.
 Run the API and open `/docs` for the generated OpenAPI contract.
 
-| Method | Path | Section 14 behavior |
+The Phase 8 [benchmark CLI](../experiments/README.md) is separate from HTTP. Its
+pinned corpus and review/prediction artifact schemas do not add API fields or change
+Section 6/frontend wire types. The internal Git importer can prepare exact benchmark
+commits; public `POST /api/repos` behavior remains default-branch import.
+
+| Method | Path | Current behavior |
 | --- | --- | --- |
 | GET | `/api/health` | Process status and configured embedding backend ID |
-| POST | `/api/repos` | Accepts `{"source_type":"local","source":"sample_python_repo"}`, returns `202` with `repo_id` and `job_id` |
+| POST | `/api/repos` | Accepts local folders or public GitHub HTTPS URLs, returns `202` with `repo_id` and `job_id` |
 | GET | `/api/repos` | Repository metadata, with a nullable active index version and source revision |
 | GET | `/api/jobs/{job_id}` | Job status, progress from 0 to 1, and a nullable error |
+| GET | `/api/jobs/{job_id}/diagnostics` | Available scan/parser details for a retained indexing attempt, including failed jobs |
 | POST | `/api/search` | Ranked results from one repository's active index |
+| GET | `/api/explanations` | Explanation configuration status; does not contact a model |
+| POST | `/api/ask` | Optional explanation with citations validated against one retrieved snapshot |
 | GET | `/api/repos/{repo_id}/files` | Sorted list of captured repository-relative Python paths |
 | GET | `/api/repos/{repo_id}/source?path=...&index_version=...` | Captured source text, relative path, version, and source revision |
+| GET | `/api/repos/{repo_id}/diagnostics?index_version=...` | Saved diagnostics for the same completed snapshot used by search/source |
 
 Search example:
 
@@ -27,9 +36,211 @@ Search example:
 
 The response includes `repo_id`, `index_version`, the trimmed query, ranked
 `results`, and `latency_ms`. Results carry the fields specified in Section 6.
-Line numbers are one-based and inclusive. Scores are cosine similarities,
-which are relative to the encoder and query. Dense is the default mode.
-Lexical, hybrid, remote imports, and requests for reranking receive HTTP 400.
+Line numbers are one-based and inclusive. Dense scores are cosine similarities;
+lexical scores are positive BM25 values, which can exceed 1; hybrid uses RRF scores.
+Scores are relative
+to the selected method/query/corpus and are not calibrated across modes. Dense
+is the default. Unsupported remote sources and reranking receive HTTP 400.
+
+## Optional explanations (Phase 9)
+
+Live provider API/model verification is scheduled for Phase 11 by user decision;
+automated HTTP and injected-provider coverage continues throughout development.
+
+Existing Section 6 chunk/search/source contracts remain unchanged. New Pydantic
+schemas are in `app/schemas/explanation.py`; matching types are in `frontend/src/api.ts`.
+
+`GET /api/explanations` returns `enabled`, `provider` (`disabled` or `ollama`),
+nullable `model`, `source_destination` (`none` or `ollama_loopback`), and `message`.
+`enabled` reflects explicit configuration, not a live service/model health check.
+
+```json
+{
+  "repo_id": "<ID from import>",
+  "question": "Where are inputs normalized?",
+  "mode": "hybrid",
+  "top_k": 5,
+  "index_version": "<completed snapshot version>"
+}
+```
+
+Only `repo_id` and `question` are required. Trimmed nonblank lengths are 1–128
+and 1–1000 characters respectively. `mode` is `dense`, `lexical`, or `hybrid`
+(default hybrid); `top_k` is a strict integer 1–8 (default 5). `index_version`
+is optional/null, at most 128 characters; when supplied it must match the active
+snapshot. Extra request fields are rejected. Clients supply no source snippets,
+prompts, provider addresses, or credentials. The server retrieves evidence itself.
+
+The response contains `repo_id`, `index_version`, `status` (`answered` or
+`insufficient_evidence`), plain-text `answer`, and `citations`. Each citation has
+`chunk_id`, `file_path`, `symbol_name`, `commit_sha`, `start_line`, and `end_line`.
+Ranges are one-based, inclusive subranges of supplied snippets. Server-assigned
+`[1]` references match citation-array positions. Paths/revisions come from the
+snapshot, never model-supplied metadata. The server requires an exact nonblank
+source quote per citation, but quotes are internal validation input, not response
+fields. This verifies source locations/text, not semantic correctness of claims.
+
+No retrieved evidence or a valid model abstention returns HTTP 200 with
+`status: "insufficient_evidence"` and no citations. All claims require validated
+citations; invalid output is rejected in full. Open citations through the existing
+source endpoint with the **answer's** `index_version`; a later reindex may return
+409 instead of showing a different version.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 404 | Unknown repository when explanations are enabled |
+| 409 | Missing completed snapshot, stale requested version, or incompatible dense/hybrid encoder |
+| 422 | Invalid request |
+| 502 | Model answer/schema/citations could not be validated |
+| 503 | Explanations disabled, provider/transport failure, concurrent generation, or query-embedding failure |
+
+Disabled configuration is checked before repository lookup/retrieval. No provider
+calls occur in that state. Error bodies use the existing `{"detail": "..."}`
+shape without raw provider output or prompts. See [setup and limits](explanations.md).
+
+## BM25 lexical search (Phase 6)
+
+Set `mode: "lexical"` in the existing search request. No Section 6 response fields
+change. Frontend types and controls support Dense / BM25 lexical / Hybrid with
+selected mode and server-reported latency. Switching modes clears old results/previews.
+
+BM25 scores the exact same stored chunks and `embedding_text` used for document
+embedding. Unicode-normalized, case-folded terms include whole identifiers and
+unique snake/camel/acronym/digit parts per occurrence; punctuation/path separators
+split words. Thus `normalize_inputs` and `normalize inputs` share terms. File paths
+and symbol names appear through the existing bounded embedding-context prefix.
+There is no stemming, stopword list, phrase parser, substring search, or exact-only
+identifier filter. Matches are OR-style across unique query terms: an unknown
+whole identifier can still match a known part.
+
+The fixed scoring policy is `python-bm25-v1`, `k1=1.5`, `b=0.75`, with positive
+log IDF. Corpus statistics include all chunks/fragments in that snapshot before
+result grouping. Only positive matching scores are eligible. Queries without
+matching terms return an empty list rather than zero-score filler results. Existing blank
+query validation remains 422, top-K remains 1–50, and unknown/no-completed repositories
+return 404/409. Shared grouping/ties and exact source ranges remain unchanged.
+
+Lexical queries never call the embedding backend or take its query lock. A changed
+encoder still returns 409 for dense/hybrid requests but allows lexical queries over saved
+chunks. All modes use a single completed snapshot per request. Reindex/failure/
+restart behavior and version-pinned source/diagnostic guards remain the same for
+local and public imports. Startup deterministically rebuilds BM25 from captured
+chunk text without reading the worktree or re-embedding. No database migration,
+chunking-version change, or reimport is needed for this retrieval policy.
+See [lexical implementation and formula](lexical-search.md).
+
+## Hybrid search (Phase 7)
+
+Set `mode: "hybrid"` in the existing request. The backend captures one active
+snapshot and encodes the query once, retrieves bounded **ungrouped** dense/BM25
+chunk rankings from that snapshot, and applies equal-weight reciprocal rank fusion:
+
+```text
+RRF(chunk) = sum of 1 / (k + one_based_rank) over rankings containing that chunk
+```
+
+Default policy `chunk-rrf-v1` uses 50 candidates per method and `k=60`. Server
+environment variables `NCE_DENSE_CANDIDATES` and `NCE_LEXICAL_CANDIDATES` accept
+integers 1–2000; `NCE_RRF_K` accepts 0–1000. Invalid configuration fails startup.
+These are server policy settings, not new search request fields. Changing them
+does not require reindexing or change source versions. Final `top_k` remains 1–50.
+
+Component rankings use deterministic score/path/start/ID ties. RRF ignores raw
+cosine/BM25 score scales. A chunk receives one contribution per method; duplicate
+IDs within a ranking are counted once with compact unique ranks. Votes combine
+only for the exact same chunk. Conflicting chunk data or mixed repository/version/
+commit candidates are rejected. The shared symbol/exact-range grouping policy
+runs **after fusion**, with final RRF/path/start/ID ties and top-K after grouping.
+Different fragments of a symbol do not pool votes or concatenate source.
+
+RRF returns the winning chunk's original ID, symbol, commit, code, and inclusive
+range. Scores are relative rank values, not probabilities, cosine similarities,
+or BM25 scores. With two rankers and default k, the maximum is `2/61`.
+An absent chunk contributes zero from that method. Empty component rankings
+contribute nothing; if both are empty the result list is empty. Dense candidates
+include nonzero document vectors even when cosine is zero/negative, matching dense
+ranking semantics; BM25 candidates require positive matches.
+
+Candidate windows apply before final grouping and can yield fewer results than
+`top_k`; the backend does not expand windows to fill slots. Pure dense/lexical
+modes keep their existing exhaustive scoring/grouping behavior. Hybrid requires
+compatible saved embeddings just like dense (409 on mismatch); query encoding
+failure returns 503 without silently changing to lexical. Empty snapshots return
+no results without query encoding. Lexical remains independently usable.
+
+All Section 6 wire fields, source guards, and persistence contracts are unchanged.
+Restart restores vectors and rebuilds lexical data from saved chunks, so hybrid
+needs no new disk index or live source/network read. An in-flight request retains
+its captured snapshot even if another version publishes during query encoding.
+See [hybrid policy and examples](hybrid-search.md).
+
+## Public GitHub imports (Phase 5)
+
+Use `{"source_type":"public_git","source":"https://github.com/owner/repo"}`.
+`source_type: "local"` remains the default. Existing Section 6 schemas and frontend
+wire fields are unchanged; the frontend import method now accepts either source type.
+Only GitHub public default branches are supported. HTTPS is required, with no
+credentials, explicit port, query, fragment, or nested web path. A trailing `.git`
+and slash are allowed; casing is normalized for identity. Invalid/unsupported URLs
+return 400 before enqueue. Duplicate pending canonical URLs return the same job.
+
+Remote jobs include `CLONING` for bounded source-archive acquisition before the
+existing scan/parse/embed/index stages. This uses anonymous GitHub API/codeload
+requests rather than invoking Git. Missing/private/empty repositories, rate limits,
+timeouts, moved repositories, invalid/oversized archives, and inconsistent Python
+blob contents produce failed jobs with safe actionable errors. Existing enqueue
+503 behavior remains. No credentials, hooks, scripts, submodules, or custom refs
+are executed or fetched. Moved URLs require the current canonical URL.
+
+`Repository.source` is the canonical GitHub URL. Its `commit_sha` and all remote
+search/source revisions are the resolved 40-character Git SHA. Remote versions
+include commit plus captured manifest/configuration. Reimport fetches the current
+default branch; unchanged versions reuse vectors, while a new commit produces a
+new index version. Restart needs no remote access. Failed reimports retain the
+previous completed snapshot and diagnostics. Capture and publication use the same
+boundaries as local imports.
+
+Commit-pinned frontend links are derived from the result commit, repository URL,
+encoded source path, and inclusive `#Lstart-Lend` range, without adding response
+fields. Internal source/diagnostic previews retain version guards. Archive links
+and special files are omitted and merged into existing scanner report codes;
+failures before scanning may have null reports. See [public import operations](public-git-imports.md)
+for network pinning, byte/time budgets, archive validation, and supported-platform limits.
+
+Task 4.1 adds class definitions alongside function/method chunks. Classes may
+therefore appear as search results with their qualified symbol names and full
+contiguous definition ranges. The existing Section 6 schemas already support
+`chunk_type: "class"`; no response fields or TypeScript wire types change.
+Reimport to upgrade older snapshots to the new chunking version. See the result
+grouping rules below for class/method overlap.
+
+Task 4.2 adds bounded module-level statement blocks, identified by synthetic
+`<module>:N` symbol names within each file. Existing `chunk_type: "module"` support
+is used internally; search/source wire fields remain unchanged. Module snippets
+are contiguous original source ranges. Limits are 80 lines / 4,096 UTF-8 source
+bytes, not a model-token guarantee. Task 4.3 splits oversized statements and
+definitions into contiguous source fragments. A physical line larger than the
+byte limit is still omitted, as are syntax-error regions. Reimport older snapshots
+to index the new chunks.
+
+Fragments of one logical symbol share `symbol_id` and `symbol_name`, with distinct
+`chunk_id` values and exact individual inclusive ranges. The existing internal
+`chunk_type: "subchunk"` is used; search/source response fields are unchanged.
+Search selects the highest-scoring fragment of each symbol. Fragments can start
+inside a definition and are not promised to be standalone valid Python.
+Captured source previews still contain the full file, including omitted lines.
+
+Task 4.4 enriches internal `embedding_text` with bounded signatures, parent headers,
+and module imports. The prefix is at most 1,024 UTF-8 bytes and does not appear in
+displayed snippets or source previews. Public file paths/names and original source
+are not clipped. Wire fields and frontend types remain unchanged. Reimporting
+upgrades old representations through the new chunking/index version; existing
+published snapshots remain readable until replaced.
+
+Task 4.5 adds parser diagnostics and source-free warning summaries in
+backend logs. Recoverable parse warnings do not change the job response schema:
+indexing can complete with valid chunks and a null `error`. Per-job diagnostic
+persistence and HTTP/frontend reporting are available through the endpoints below.
 
 For local worktree imports, `commit_sha` carries a
 `snapshot:<sha256>` revision for the captured Python files. The prefix
@@ -41,3 +252,166 @@ and source reads.
 
 Application errors use `{"detail":"message"}`. Request validation errors use
 FastAPI's HTTP 422 response with a list of field errors in `detail`.
+
+## Result grouping (Task 4.7)
+
+Retrieval sorts eligible candidates by descending method score, then file path,
+start line, and chunk ID. It selects at most one hit per repository/version/symbol
+and at most one hit per exact repository/version/file/start/end range, applying
+`top_k` after filtering. Other symbols fill the remaining slots when available.
+The response can contain fewer than `top_k` results when fewer distinct symbols
+and ranges exist. All fragments remain stored and eligible for later queries.
+
+The winning fragment's score, snippet, chunk ID, and inclusive range are returned
+unchanged. There is no score aggregation or concatenation of noncontiguous source.
+Classes and their methods are separate symbols: partially overlapping or nested
+ranges remain eligible. Exact duplicate ranges collapse to the first ranked hit;
+another fragment of the skipped symbol remains eligible if it has a distinct range.
+Grouping changes retrieval selection, not the stored Section 6 chunk schema.
+
+## Indexing diagnostics (Task 4.6)
+
+Both endpoints return this shape; no existing repository/job/search/source fields
+were changed. Python schemas live in `schemas/diagnostics.py`; frontend wire types
+live in `src/api.ts`.
+
+```json
+{
+  "scope": "snapshot",
+  "repo_id": "repository-id",
+  "index_version": "completed-version",
+  "job_id": null,
+  "job_status": null,
+  "report": {
+    "scanner": {
+      "records": [
+        {"code": "generated_file", "file_path": "schema_pb2.py", "message": "Entry skipped: generated file."}
+      ],
+      "counts": {"generated_file": 1},
+      "truncated": false,
+      "accepted_files": 2,
+      "accepted_bytes": 124,
+      "complete": true
+    },
+    "parser": {
+      "records": [
+        {"code": "definition_omitted", "file_path": "partial.py", "start_line": 4, "end_line": 6,
+         "message": "An invalid or unnamed definition was omitted.", "symbol_name": "Broken"}
+      ],
+      "counts": {"definition_omitted": 1},
+      "truncated": false
+    }
+  }
+}
+```
+
+For `scope: "snapshot"`, `index_version` is the active completed version and both
+job fields are null. Pass the search response's version, just as for source reads.
+Unknown repositories return 404; no completed index or a stale version returns
+409. Omitting the version selects the current completed snapshot. Reports never
+read or reparse the live worktree. Historical snapshots without saved diagnostics
+return `report: null`; reindex to collect details under `python-definitions-v7-reports`.
+
+For `scope: "job"`, `job_id` and `job_status` identify the retained attempt.
+`index_version` is nullable until a candidate manifest/configuration is derived;
+a failed attempt's candidate version is **not** a promise of an active index.
+Unknown or evicted jobs return 404. Reports can be null before collection, for
+early failures, or for historical jobs. `scanner` and `parser` are independently
+nullable when their details are unavailable. Legacy injected scanners returning
+only a file mapping provide no scanner report. Empty counts/records mean collection
+ran without findings; null means unavailable.
+
+Each stage retains at most 100 finding records. `counts` includes all events per
+code, including those beyond that cap; absent keys mean zero. `truncated` means
+records were dropped from that report, separately from source omissions. Scanner
+records contain code/path/fixed message; parser records also contain actual
+one-based inclusive line ranges and an optional symbol hint capped at 160 characters.
+They contain no source excerpts, exception details, or embedding text. React
+renders paths/hints as text. Scanner paths can refer to skipped entries that have
+no captured source; the UI does not offer source links for diagnostic records.
+
+Scanner codes:
+
+| Code | Meaning |
+| --- | --- |
+| `hidden_entry` | Dot-prefixed file/directory or Windows hidden attribute |
+| `excluded_path` | Named dependency, build, or sensitive directory/entry |
+| `symlink` | Symbolic link, junction, or Windows reparse entry; not followed |
+| `unsupported_language` | Regular file without the supported `.py` suffix |
+| `sensitive_file` | Known sensitive Python filename |
+| `generated_file` | Known generated Python suffix |
+| `oversized_file` | File exceeds 128 KiB |
+| `binary_file` | Null byte found |
+| `non_utf8` | Source cannot be decoded as UTF-8 |
+| `invalid_path` | Filename cannot be encoded as UTF-8; a placeholder is recorded |
+| `special_file` | Nonregular entry such as a FIFO |
+| `read_error` | Entry or repository could not be read |
+| `scan_limit` | Traversal exceeds the entry/depth budget; import fails |
+| `source_limit` | Accepted file/byte budget exceeded; import fails |
+| `unsupported_platform` | No capture adapter for this OS; import fails |
+
+Excluded directories count once; their descendants are not traversed or counted.
+Scanner samples follow filesystem traversal order and may vary between attempts.
+`accepted_files` and `accepted_bytes` count captured UTF-8 source, including partial
+capture before a limit. `complete: false` marks an aborted scan report;
+`true` means traversal finished, potentially with skipped entries. Read failures
+on individual entries/subdirectories are recorded and skipped; unreadable roots
+fail the job. This is an omission report, not a guarantee of exhaustive discovery.
+
+Parser codes are `syntax_error`, `missing_syntax`, `definition_omitted`,
+`module_statement_omitted`, and `line_omitted`. Counts describe recovery/omission
+events and may overlap; they are not a CPython validation or lint result.
+Reports saved before a failed parse/chunk-limit attempt describe only work reached.
+
+An unchanged accepted-source/configuration manifest reuses saved chunks/vectors
+and parser diagnostics. The new job records its current scan findings, while the
+completed snapshot retains its original report. For example, adding an excluded
+generated file changes the attempt report without changing the active version.
+Failed attempts preserve available reports without replacing completed snapshot
+details. Job reports survive independently until their jobs are evicted.
+
+## Intake and source integrity hardening (Phase 10)
+
+All `/api/` POST bodies are limited to **65,536 bytes inclusive** before JSON
+parsing or provider/ingestion work. Larger declared or actual bodies return HTTP
+413 with `{"detail":"Request body exceeds the 64 KiB limit."}`. Actual bytes
+are counted even without Content-Length or with a falsely low value. Invalid or
+duplicate Content-Length values return 400. Existing field limits still apply
+and fit inside this intake budget. No successful-response fields or frontend
+wire types change; the client displays these errors through its existing handler.
+
+Snapshot staging and restart now verify unique chunk IDs, captured relative paths,
+repository/version/commit identity, source range bounds, exact original snippet text,
+and content hashes. A corrupted completed snapshot fails startup instead of serving
+conflicting search/source text. No paths are reopened during validation. Stored
+schemas and chunking versions are unchanged; this is integrity validation, not a
+tamper-proof audit or automatic repair. See [operations](integration.md).
+
+## Persistence and recovery (Phase 3)
+
+Wire fields and TypeScript interfaces retain the Section 6 schema. Repository
+metadata, up to 32 retained jobs, active index versions, captured files/chunks,
+and vectors survive restarts in the configured data directory. Source endpoints
+continue to serve captured text even if worktree files have changed or disappeared.
+
+An interrupted nonterminal job becomes `FAILED`, with null progress and an error
+asking the user to import again. Jobs are not resumed automatically. Reimporting
+unchanged captured source with the same chunking/embedding configuration reuses
+the completed version while recording a new job.
+
+Dense/hybrid search returns HTTP 409 with `Embedding configuration changed. Reindex this
+repository.` if the configured encoder differs from the saved index. This includes
+same-dimension models with different revisions or prompts. Captured source remains
+readable under its existing index version until a replacement is activated.
+
+An import whose enqueue transaction cannot be persisted returns HTTP 503 with
+`Storage could not accept this indexing job.` and does not create an in-memory
+repository/job. Storage errors during background indexing are reported through
+the failed job; the old completed index stays available. Query encoding failures
+continue to return HTTP 503 without replacing or invalidating the saved index.
+
+One process owns the data directory. Workspace ownership mismatch, unsupported
+metadata schema versions, or missing/corrupt active index data fail startup instead
+of serving a partially restored index. Unreferenced candidate/obsolete versions
+are cleaned after publication and during startup. Cleanup failure is logged and
+retried later, while complete active versions are still validated and restored.

@@ -1,7 +1,10 @@
 import hashlib
+import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from pathlib import Path
+from typing import Any, Protocol
 
 
 @dataclass(frozen=True)
@@ -13,6 +16,10 @@ class EmbeddingConfig:
     query_prompt: str = ""
     max_tokens: int | None = None
     normalization: str = "l2-in-retrieval"
+    device: str | None = None
+    dtype: str | None = None
+    attention: str | None = None
+    pooling: str | None = None
 
 
 class Embedder(Protocol):
@@ -54,28 +61,79 @@ class JinaEmbedder:
         document_prompt="Candidate code snippet:\n",
         query_prompt="Find the most relevant code snippet given the following query:\n",
         max_tokens=2048,
+        normalization="model-l2-and-l2-in-retrieval",
+        device="cpu",
+        dtype="float32",
+        attention="sdpa",
+        pooling="last-token",
     )
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        model_factory: Callable[..., Any] | None = None,
+        cache_folder: Path | None = None,
+        local_files_only: bool = False,
+        batch_size: int = 4,
+    ) -> None:
+        if batch_size < 1:
+            raise ValueError("batch_size must be positive")
+        self._model_factory = model_factory
+        self._cache_folder = str(cache_folder) if cache_folder else None
+        self._local_files_only = local_files_only
+        self.batch_size = batch_size
         self._model = None
 
-    def _encode(self, texts: list[str], prompt: str) -> list[list[float]]:
-        if self._model is None:
+    def load(self) -> None:
+        """Load once; failed initialization remains retryable. No remote code is used."""
+        if self._model is not None:
+            return
+        factory = self._model_factory
+        if factory is None:
             from sentence_transformers import SentenceTransformer
 
-            model = SentenceTransformer(
-                self.config.model_id,
-                revision=self.config.revision,
-                device="cpu",
-                trust_remote_code=False,
-                model_kwargs={"use_safetensors": True},
-            )
-            model.tokenizer.padding_side = "left"
-            model.max_seq_length = self.config.max_tokens
-            if model.get_sentence_embedding_dimension() != self.config.dimension:
-                raise ValueError("Unexpected embedding dimension")
-            self._model = model
-        return self._model.encode(texts, prompt=prompt, batch_size=4).tolist()
+            factory = SentenceTransformer
+        model = factory(
+            self.config.model_id,
+            revision=self.config.revision,
+            device=self.config.device,
+            trust_remote_code=False,
+            local_files_only=self._local_files_only,
+            cache_folder=self._cache_folder,
+            model_kwargs={
+                "use_safetensors": True,
+                "torch_dtype": self.config.dtype,
+                "attn_implementation": self.config.attention,
+            },
+        )
+        model.tokenizer.padding_side = "left"
+        model.max_seq_length = self.config.max_tokens
+        if model.get_sentence_embedding_dimension() != self.config.dimension:
+            raise ValueError("Unexpected embedding dimension")
+        self._model = model
+
+    def _encode(self, texts: list[str], prompt: str) -> list[list[float]]:
+        if not texts:
+            return []
+        self.load()
+        while True:
+            try:
+                vectors = self._model.encode(
+                    texts, prompt=prompt, batch_size=self.batch_size, show_progress_bar=False
+                ).tolist()
+                break
+            except (MemoryError, RuntimeError) as exc:
+                if self.batch_size == 1 or (
+                    not isinstance(exc, MemoryError) and "out of memory" not in str(exc).lower()
+                ):
+                    raise
+                self.batch_size = max(1, self.batch_size // 2)
+        if len(vectors) != len(texts) or any(
+            len(row) != self.config.dimension or not all(math.isfinite(value) for value in row)
+            for row in vectors
+        ):
+            raise ValueError("Invalid embedding output")
+        return vectors
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return self._encode(texts, self.config.document_prompt)

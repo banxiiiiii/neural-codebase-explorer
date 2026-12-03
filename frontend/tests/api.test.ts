@@ -30,3 +30,78 @@ test("search submits the selected repository and opens the result version", asyn
   );
   assert.equal(fetch.mock.callCount(), 2);
 });
+
+test("storage rejection gives an actionable import error", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    detail: "Storage could not accept this indexing job.",
+  }, { status: 503 }));
+  await assert.rejects(api.import("repo"), /Storage could not accept/);
+});
+
+test("a saved index with a changed encoder requests reindexing", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    detail: "Embedding configuration changed. Reindex this repository.",
+  }, { status: 409 }));
+  await assert.rejects(api.search({ repo_id: "saved-repo", query: "forecast" }), /Reindex/);
+});
+
+test("snapshot diagnostics pin the requested version and job diagnostics encode identifiers", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname.startsWith("/api/repos/")) {
+      assert.equal(url.pathname, "/api/repos/repo%2Fa/diagnostics");
+      assert.equal(url.searchParams.get("index_version"), "v1 #&");
+      return Response.json({ detail: "The index changed. Run your search again." }, { status: 409 });
+    }
+    assert.equal(url.pathname, "/api/jobs/job%2F1/diagnostics");
+    return Response.json({ scope: "job", report: null, job_status: "SCANNING" });
+  });
+  await assert.rejects(api.diagnostics("repo/a", "v1 #&"), /index changed/);
+  assert.equal((await api.jobDiagnostics("job/1")).report, null);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("import sends local and public Git source types through the existing contract", async (t) => {
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, options?: RequestInit) => {
+    assert.equal(String(input), "/api/repos");
+    assert.equal(options?.method, "POST");
+    bodies.push(JSON.parse(String(options?.body)));
+    return Response.json({ repo_id: "repo", job_id: "job" }, { status: 202 });
+  });
+  await api.import("sample_python_repo");
+  await api.import("https://github.com/team/fixture", "public_git");
+  assert.deepEqual(bodies, [
+    { source_type: "local", source: "sample_python_repo" },
+    { source_type: "public_git", source: "https://github.com/team/fixture" },
+  ]);
+});
+
+test("lexical search sends BM25 mode and preserves versioned results and scores", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, options?: RequestInit) => {
+    assert.equal(String(input), "/api/search");
+    assert.deepEqual(JSON.parse(String(options?.body)), {
+      repo_id: "saved", query: "HTTPServer2", mode: "lexical", top_k: 5,
+    });
+    return Response.json({ repo_id: "saved", index_version: "v1", query: "HTTPServer2",
+      latency_ms: 1, results: [{ chunk_id: "winning-fragment", start_line: 82, end_line: 90, score: 2.4 }] });
+  });
+  const response = await api.search({ repo_id: "saved", query: "HTTPServer2", mode: "lexical", top_k: 5 });
+  assert.equal(response.index_version, "v1");
+  assert.equal(response.results[0].score, 2.4);
+  assert.equal(response.results[0].start_line, 82);
+});
+
+test("hybrid search submits the requested mode and preserves RRF score and source version", async (t) => {
+  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, options?: RequestInit) => {
+    assert.deepEqual(JSON.parse(String(options?.body)), {
+      repo_id: "saved", query: "normalize inputs", mode: "hybrid", top_k: 3,
+    });
+    return Response.json({ repo_id: "saved", index_version: "same-snapshot", query: "normalize inputs",
+      latency_ms: 2, results: [{ chunk_id: "fused", start_line: 82, end_line: 90, score: 2 / 61 }] });
+  });
+  const response = await api.search({ repo_id: "saved", query: "normalize inputs", mode: "hybrid", top_k: 3 });
+  assert.equal(response.index_version, "same-snapshot");
+  assert.equal(response.results[0].score, 2 / 61);
+  assert.equal(response.results[0].start_line, 82);
+});
