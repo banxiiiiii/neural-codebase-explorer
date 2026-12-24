@@ -1,0 +1,152 @@
+[
+  [
+    "In prepare_features, which helper can standardize observations before forecasting?",
+    "normalize_inputs",
+    "prepare_features"
+  ],
+  [
+    "In prepare_features, which helper can replace missing readings with zero?",
+    "fill_gaps",
+    "prepare_features"
+  ],
+  [
+    "In prepare_features, which helper can limit spikes to sensor bounds?",
+    "clip_outliers",
+    "prepare_features"
+  ],
+  [
+    "In prepare_features, which helper can calculate change between consecutive readings?",
+    "differences",
+    "prepare_features"
+  ],
+  [
+    "In prepare_features, which helper can subtract the sample average?",
+    "center",
+    "prepare_features"
+  ],
+  [
+    "In prepare_features, which helper can take rolling two point averages?",
+    "smooth",
+    "prepare_features"
+  ],
+  [
+    "In predict_series, which helper can carry the newest value forward?",
+    "last_seen",
+    "predict_series"
+  ],
+  [
+    "In predict_series, which helper can extend the recent trend?",
+    "linear_step",
+    "predict_series"
+  ],
+  [
+    "In predict_series, which helper can repeat a previous season?",
+    "seasonal",
+    "predict_series"
+  ],
+  [
+    "In predict_series, which helper can estimate from all previous observations?",
+    "mean_estimate",
+    "predict_series"
+  ],
+  [
+    "In predict_series, which helper can combine two forecasts by weight?",
+    "blend",
+    "predict_series"
+  ],
+  [
+    "In predict_series, which helper can produce estimates for several future days?",
+    "horizon",
+    "predict_series"
+  ],
+  [
+    "In validate_series, which helper can check for enough past samples?",
+    "enough_history",
+    "validate_series"
+  ],
+  [
+    "In validate_series, which helper can check timestamps increase strictly?",
+    "strict_dates",
+    "validate_series"
+  ],
+  [
+    "In validate_series, which helper can reject invalid normalization denominators?",
+    "allow_scale",
+    "validate_series"
+  ],
+  [
+    "In validate_series, which helper can check every reading is present?",
+    "complete",
+    "validate_series"
+  ],
+  [
+    "In validate_series, which helper can detect duplicate identifiers?",
+    "unique_keys",
+    "validate_series"
+  ],
+  [
+    "In validate_series, which helper can validate the number of forecast days?",
+    "positive_window",
+    "validate_series"
+  ],
+  [
+    "In evaluate_prediction, which helper can compute signed residuals?",
+    "errors",
+    "evaluate_prediction"
+  ],
+  [
+    "In evaluate_prediction, which helper can average absolute forecast errors?",
+    "mean_absolute",
+    "evaluate_prediction"
+  ],
+  [
+    "In evaluate_prediction, which helper can average squared prediction errors?",
+    "mean_square",
+    "evaluate_prediction"
+  ],
+  [
+    "In evaluate_prediction, which helper can check whether a prediction was close enough?",
+    "within_bounds",
+    "evaluate_prediction"
+  ],
+  [
+    "In evaluate_prediction, which helper can locate the largest absolute miss?",
+    "worst_case",
+    "evaluate_prediction"
+  ],
+  [
+    "In evaluate_prediction, which helper can measure the fraction of good predictions?",
+    "coverage",
+    "evaluate_prediction"
+  ],
+  [
+    "In format_report, which helper can format the total record count?",
+    "format_summary",
+    "format_report"
+  ],
+  [
+    "In format_report, which helper can convert a fraction to a percentage?",
+    "as_percent",
+    "format_report"
+  ],
+  [
+    "In format_report, which helper can clean and capitalize the title?",
+    "short_label",
+    "format_report"
+  ],
+  [
+    "In format_report, which helper can show a reading to two decimal places?",
+    "round_value",
+    "format_report"
+  ],
+  [
+    "In format_report, which helper can join numbers for a CSV row?",
+    "csv_line",
+    "format_report"
+  ],
+  [
+    "In format_report, which helper can display the status of a failed prediction?",
+    "warning_text",
+    "format_report"
+  ]
+]

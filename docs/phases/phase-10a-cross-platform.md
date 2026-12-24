@@ -3,8 +3,9 @@
 Date: 2026-11-29  
 Owner: Codex  
 State: Native Windows implementation and automated production-scanner/API checks pass.
-Linux/macOS CI is configured; actual execution there and clean setup/browser acceptance
-remain pending. Phase 11 retains live explanation-provider and human review work.
+Scope update (2026-12-19) — Final acceptance targets Windows 11. Linux and macOS
+remain unverified and outside this delivery. Their existing CI jobs are unchanged.
+Phase 11 retains Windows clean setup, browser, live provider and human review work.
 
 ## Focus and scope
 
@@ -110,7 +111,7 @@ also checked directly afterward. No browser or live generative-model check occur
   path-based fallback is used. ACL failures remain errors; privileges are not elevated.
 - Linux/macOS capture code is retained and imports do not load Windows DLLs there.
   The three-OS CI configuration is not evidence of successful remote execution.
-  Record Linux/macOS and clean-environment runs in Phase 11.
+  Record clean Windows 11 setup in Phase 11.
 - Shared Git source is portable; Python environments, `node_modules`, runtime
   databases and caches are OS-local. Use separate working copies for simultaneous
   Windows/Linux/macOS development. Shared-disk switching requires native frontend
@@ -137,3 +138,12 @@ former's Python executable and the latter's gRPC `cygrpc` native DLL, causing
 11 collection errors. Retrying outside the sandbox produced the same DLL block.
 This run does not reconfirm the earlier backend passes; rerun the complete suite
 in an environment where the required native dependencies are permitted.
+
+## Windows 11 recheck — 2026-12-19
+
+`python dev.py --env .local/phase1-backend check` passed outside the sandbox
+with the existing environment. The sandbox runs encountered long temporary
+paths and failed to create test junctions. The native run passed 314 backend
+tests including all 18 benchmark tests, with 4 skips and 2 deselections.
+Both Ruff checks, 29 frontend tests, TypeScript and the production build passed.
+This confirms the existing environment only. Clean setup remains open.

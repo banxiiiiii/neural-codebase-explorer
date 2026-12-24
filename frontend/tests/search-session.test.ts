@@ -106,3 +106,34 @@ test("polling network failure is reported and can resume without reimporting", a
   const final = await monitorIndexJob("job", async () => ({ job_id: "job", repo_id: "repo", status: "COMPLETED", progress: 1, error: null }), () => {}, signal);
   assert.equal(final.job_id, "job");
 });
+
+test("map-only source must belong to the active result snapshot", async () => {
+  let calls = 0;
+  const session = new SearchSession({search:async()=>response,source:async()=>{
+    calls++; return {code:"pass",file_path:"other.py",index_version:"v1",commit_sha:"v1"};
+  }});
+  await session.search({repo_id:"repo",query:"q"});
+  const point = {...result,chunk_id:"another",file_path:"other.py"};
+  await session.openLinked(response,{...response,index_version:"stale"},point);
+  assert.equal(calls,0);
+  await session.openLinked(response,response,point);
+  assert.equal(session.getSnapshot().preview?.file?.file_path,"other.py");
+});
+
+test("comparison uses symbol identity and retains the winning fragment", async () => {
+  const {grid}=await import("../src/compare.js");
+  const rows=grid({...response,timings:{},unavailable:{},columns:{
+    dense:[result],hybrid:[{...result,chunk_id:"other"}]
+  }});
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].cells[0],undefined);
+  assert.equal(rows[0].cells[2]?.hit.chunk_id,"other");
+});
+
+test("a one-symbol map uses the center and ignores the highlight order", async()=>{
+  const {layout}=await import("../src/repository-map.js");
+  const point={...result,x:5,y:1,projected:false,cluster:-1};
+  const [{x,y}]=layout([point]);
+  assert.equal(x,240);assert.equal(y,170);
+  assert.deepEqual(layout([]),[]);
+});

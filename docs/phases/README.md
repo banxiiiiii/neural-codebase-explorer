@@ -1,5 +1,7 @@
 # Phase reports
 
+[跨阶段中文实现详解与验证记录](../implementation.zh-CN.md)
+
 Write a report for every phase worked on, including partially completed work.
 Update the report and [roadmap](../../ROADMAP.md) as evidence changes.
 
@@ -22,7 +24,13 @@ Update the report and [roadmap](../../ROADMAP.md) as evidence changes.
 | 8. Retrieval benchmark | [Phase 8](phase-08-benchmark.md) | Engineering/provisional measured run implemented; 60-query human review deferred by user |
 | 9. Optional explanations | [Phase 9](phase-09-explanations.md) | Engineering and injected-provider checks complete; disabled by default; live model and human answer review pending |
 | 10. Integration and hardening | [Phase 10](phase-10-hardening.md) | Engineering/portable checks pass; supported-host CI execution and deferred browser/provider/human acceptance remain in Phase 11 |
-| 10A. Native cross-platform support | [Increment 10A](phase-10a-cross-platform.md) | Native Windows capture, junction/race safety, API lifecycle, helper checks and frontend build pass; Linux/macOS CI execution pending |
+| 10A. Native cross-platform support | [Increment 10A](phase-10a-cross-platform.md) | Native Windows capture, junction/race safety, API lifecycle, helper checks and frontend build pass; Linux/macOS outside Windows acceptance |
+| 12. Reranking | [Phase 12](phase-12-reranking.md) | Optional scoring implemented, pretrained Qwen pending |
+| 13. Repository map | [Phase 13](phase-13-map.md) | Full demo projection and caching tested |
+| 14. Similar code | [Phase 14](phase-14-similar.md) | Versioned neighbors and preview tests pass |
+| 15. Comparison | [Phase 15](phase-15-comparison.md) | Shared-stage parity and partial responses tested |
+| 16. Feedback | [Phase 16](phase-16-learning.md) | Training, validation, activation and rollback tested |
+| 17. Isolated demo | [Phase 17](phase-17-demo.md) | HTTP proxy and isolation tested, user acceptance pending |
 
 Each report must describe:
 

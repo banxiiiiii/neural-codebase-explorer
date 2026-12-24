@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from app.ml.runtime import Runtime
+
 
 @dataclass(frozen=True)
 class EmbeddingConfig:
@@ -54,6 +56,8 @@ class OfflineEmbedder:
 
 
 class JinaEmbedder:
+    # Legacy CPU metadata is the canonical recipe for float32 SDPA on either device.
+    # The actual execution device lives only in runtime.
     config = EmbeddingConfig(
         model_id="jinaai/jina-code-embeddings-0.5b",
         revision="4db235132dafbe56a8b9c5f59b59795ecf58a4a7",
@@ -75,16 +79,24 @@ class JinaEmbedder:
         cache_folder: Path | None = None,
         local_files_only: bool = False,
         batch_size: int = 4,
+        device: str = "cpu",
     ) -> None:
         if batch_size < 1:
             raise ValueError("batch_size must be positive")
+        self.runtime = Runtime(device)
         self._model_factory = model_factory
         self._cache_folder = str(cache_folder) if cache_folder else None
         self._local_files_only = local_files_only
         self.batch_size = batch_size
         self._model = None
 
-    def load(self) -> None:
+    def _release(self):
+        self._model = None
+
+    def load(self):
+        self.runtime.execute(self._load, self._release)
+
+    def _load(self, device) -> None:
         """Load once; failed initialization remains retryable. No remote code is used."""
         if self._model is not None:
             return
@@ -96,7 +108,7 @@ class JinaEmbedder:
         model = factory(
             self.config.model_id,
             revision=self.config.revision,
-            device=self.config.device,
+            device=device,
             trust_remote_code=False,
             local_files_only=self._local_files_only,
             cache_folder=self._cache_folder,
@@ -115,7 +127,10 @@ class JinaEmbedder:
     def _encode(self, texts: list[str], prompt: str) -> list[list[float]]:
         if not texts:
             return []
-        self.load()
+        return self.runtime.execute(lambda device: self._batch(texts, prompt, device), self._release)
+
+    def _batch(self, texts, prompt, device):
+        self._load(device)
         while True:
             try:
                 vectors = self._model.encode(
@@ -142,11 +157,11 @@ class JinaEmbedder:
         return self._encode([text], self.config.query_prompt)[0]
 
 
-def make_embedder(backend: str) -> Embedder:
+def make_embedder(backend: str, device: str = "auto") -> Embedder:
     match backend:
         case "offline":
             return OfflineEmbedder()
         case "jina":
-            return JinaEmbedder()
+            return JinaEmbedder(device=device, local_files_only=True)
         case _:
             raise ValueError("NCE_EMBEDDING_BACKEND must be offline or jina")

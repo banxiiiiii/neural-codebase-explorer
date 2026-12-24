@@ -5,7 +5,12 @@ Owner: Codex
 State: Engineering and the measured provisional run are implemented. Human
 judgment review is deferred until the system is built and integrated, by explicit
 user request. This review does not block subsequent development phases. This is not a verified
-human-labeled final benchmark. Phase 9 has not started.
+human-labeled final benchmark.
+
+**2026-12-19 review preparation** — The [Windows walkthrough](../../experiments/README.md#first-review-on-windows-11)
+explains how to check source evidence and record decisions. The working dataset
+still has 20 drafts per repository, 60 total. No human decisions have been
+recorded. Saved predictions and provisional scores are unchanged.
 
 ## Focus and agreed scope
 

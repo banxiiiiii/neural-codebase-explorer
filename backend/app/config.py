@@ -16,9 +16,16 @@ class Settings:
     hybrid: HybridConfig = field(default_factory=HybridConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
 
+    demo: bool = False
+    device: str = "auto"
+    reranker: bool = False
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
+            demo=os.getenv("NCE_DEMO") == "1",
+            device=os.getenv("NCE_DEVICE", "auto"),
+            reranker=os.getenv("NCE_RERANKER", "disabled") == "qwen",
             workspace=Path(os.getenv("NCE_WORKSPACE", str(cls.workspace))).resolve(),
             embedding_backend=os.getenv("NCE_EMBEDDING_BACKEND", "offline"),
             data_dir=Path(os.getenv("NCE_DATA_DIR", str(PROJECT_ROOT / ".local" / "data")))

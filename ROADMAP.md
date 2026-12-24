@@ -1,6 +1,12 @@
 # Neural Codebase Explorer roadmap
 
-Last updated: 2026-11-29
+Last updated: 2026-12-19
+
+[中文实现详解、实验数据与验收进度](docs/implementation.zh-CN.md)
+
+Final acceptance targets **Windows 11** at the user's request. Linux, macOS,
+and WSL checks are out of scope for this delivery. Earlier reports describe
+the original cross-platform plan. The CI matrix remains configured.
 
 This file tracks implementation and release readiness against the
 [project proposal](neural_codebase_explorer_proposal.md). The Section 14 initial
@@ -24,7 +30,7 @@ optional and must not block the search deliverable.
   `Blocked`, or `Verified complete`.
 - Manual browser acceptance is deferred to final delivery by user request. The
   user will check it after the goal features are implemented. This is not a
-  passing browser result and does not waive automated or POSIX integration checks.
+  passing browser result. Continue automated checks on Windows.
 - Benchmark human review is also deferred to final acceptance, after system
   implementation and integration. It does not block subsequent development phases.
   Keep judgments as drafts and results provisional until the review occurs.
@@ -51,19 +57,32 @@ optional and must not block the search deliverable.
 | Offline embedding backend | Implemented | Token hashing; pipeline/demo encoder, not pretrained semantic retrieval |
 | Jina pretrained adapter | CPU feasibility verified | Real inference, cache-only run, resource measurements, and model/API smoke tests; see Phase 2 report |
 | React search and source preview | Implemented | Request-owned search/source state, cancellable/resumable import polling, refresh/empty/error states, background-index searches, grouped results, keyboard-accessible source previews |
-| Tests and CI workflow | Windows verified; Linux/macOS/remote CI pending | 314 backend passes, 4 skips (2 POSIX primitives + 2 opt-in network), 2 deselected; 29 frontend passes/build; three-OS backend/frontend CI configured; see 10A |
+| Tests and CI workflow | Windows 11 acceptance | Phase 17 recorded 333 backend passes, 4 skips and 5 deselections. All 34 frontend tests and the build passed. See the incremental evidence below. |
 | SQLite/Qdrant persistence | Verified | Source, chunks, jobs, vectors, restart/crash recovery, cleanup; see Phase 3 report |
-| Public GitHub import | Implemented | Anonymous bounded commit archives, Git blob verification, commit-pinned links; production POSIX scanner/browser acceptance pending |
+| Public GitHub import | Implemented | Anonymous bounded commit archives, Git blob verification, commit-pinned links. Browser acceptance pending. |
 | Hybrid RRF retrieval | Verified for portable retrieval | Configurable ungrouped candidates, exact chunk-level RRF, shared grouping after fusion, all three UI modes |
 | Retrieval benchmark | Implemented; provisional results | 3 pinned repositories, 60 draft queries, real cached-Jina/BM25/RRF measurements; human review explicitly deferred |
 | Optional RAG | Engineering implemented; disabled by default | Keyless optional loopback Ollama adapter, bounded context, validated citations and source panel; injected-provider tests pass; live model/answer-quality verification pending |
 
 Current limits: one process per data directory; native Windows local-drive capture
-is now verified, with Linux/macOS execution still pending. Shared source can be
+is verified. Linux/macOS execution is unverified and out of scope. Shared source can be
 developed on all three OSes using native dependencies and separate runtime state;
 local folders/public GitHub default branches and dense/lexical/hybrid modes are supported.
 Restart restores complete indexes and fails interrupted jobs with a retry message.
-Unsupported remote sources and reranking are explicitly rejected by the API.
+Unsupported remote sources are rejected. Neural reranking is optional for hybrid searches.
+
+## Increment verification on Windows 11
+
+Phase 11 acceptance remains separate. Later feature increments use their own reports.
+
+- [Phase 12 · Neural reranking](docs/phases/phase-12-reranking.md) — Codex. 319 backend passed, 4 skipped, 2 deselected. Ruff passed. 29 frontend passed and production build passed. Qwen weights are not cached. Live reranker latency and ranking quality remain unverified.
+- [Phase 13 · Whole repository map](docs/phases/phase-13-map.md) — Codex. 321 backend passed, 4 skipped, 2 deselected. Ruff passed. 30 frontend passed and production build passed. Small, repeated or unavailable projections use a labeled circular layout. User visual acceptance remains pending.
+- [Phase 14 · Similar code](docs/phases/phase-14-similar.md) — Codex. 323 backend passed, 4 skipped, 2 deselected. Ruff passed. 30 frontend passed and production build passed. Document proximity is a navigation hint. Relevance is unreviewed.
+- [Phase 15 · Ranking comparison](docs/phases/phase-15-comparison.md) — Codex. 324 backend passed, 4 skipped, 2 deselected. Ruff passed. 31 frontend passed and production build passed. Stage durations share work and cannot estimate standalone latency.
+- [Phase 16 · Adaptive ranking](docs/phases/phase-16-learning.md) — Codex. 326 backend passed, 4 skipped, 2 deselected. Ruff passed. 32 frontend passed and production build passed. Pilot thresholds are configurable in trainer.py. Metrics over voted examples are selection biased and provisional.
+- [Phase 17 · Isolated ML demonstration](docs/phases/phase-17-demo.md) — Codex. 333 backend passed, 4 skipped, 5 deselected. Ruff passed. 34 frontend passed and production build passed. Simulated votes do not establish real retrieval gains. Manual browser acceptance and Phase 8 human review remain deferred.
+
+[Run the isolated sample](docs/ml-demo.md) on Windows 11. The launcher automatically selected the working CPU environment after Windows Application Control blocked the optional CUDA DLL (WinError 4551). GPU inference remains unverified. The CPU Jina replay yielded an inconclusive candidate on six simulated validation pairs. The offline encoder produced an eligible candidate for activation and rollback.
 
 ## Phase overview
 
@@ -73,15 +92,21 @@ Unsupported remote sources and reranking are explicitly rejected by the API.
 | 1. Verify baseline | Implemented; verification pending | 0 | Codex |
 | 2. Validate pretrained embeddings | Verified complete | 1 | Codex |
 | 3. Persistent storage | Verified complete | 1 | Codex |
-| 4. Complete Python ingestion | Implemented; verification pending on POSIX | 1; coordinate versioning with 3 | Codex |
-| 5. Public Git import | Implemented; verification pending on POSIX | 3, 4 | Codex |
+| 4. Complete Python ingestion | Implemented, Windows scanner tested in 10A | 1; coordinate versioning with 3 | Codex |
+| 5. Public Git import | Implemented, Windows archive capture tested in 10A | 3, 4 | Codex |
 | 6. BM25 retrieval | Verified complete for portable retrieval | 3; use agreed chunk version | Codex |
 | 7. Hybrid retrieval | Verified complete for portable retrieval | 2, 6 | Codex |
 | 8. Retrieval benchmark | Implemented; human review scheduled after system build/integration | Labeling after 1; final runs after 4, 5, 7 | Codex |
 | 9. Optional explanations | Implemented; live provider and quality checks scheduled in Phase 11 | Reliable retrieval and snapshot APIs | Codex |
 | 10. Integration and hardening | Engineering implemented; portable checks pass; supported-host/browser acceptance pending | Required phases 1–8 | Codex |
-| 10A. Native cross-platform support | Windows capture/API/development checks pass; Linux/macOS CI execution pending | 10; user-requested additional increment | Codex |
-| 11. Final delivery | Not started | 10; 9 if included | Unassigned |
+| 10A. Native cross-platform support | Windows capture/API/development checks passed, other hosts out of scope | 10; user-requested additional increment | Codex |
+| 11. Final delivery | Acceptance deferred | 10; 9 if included | Unassigned |
+| 12. Neural reranking | Implemented, injected and random-model scoring verified | 7, 10A | Codex |
+| 13. Whole repository map | Implemented, projection and caching verified | 12 | Codex |
+| 14. Similar code | Implemented, snapshot tests pass | 13 | Codex |
+| 15. Ranking comparison | Implemented, standalone parity tested | 12, 13 | Codex |
+| 16. Adaptive ranking | Implemented, synthetic training and activation tested | 15 | Codex |
+| 17. Isolated demonstration | Automated Windows checks pass, browser acceptance pending | 12–16 | Codex |
 
 ### Phase 0 — Existing initial slice
 
@@ -99,13 +124,13 @@ Unsupported remote sources and reranking are explicitly rejected by the API.
 
 - [ ] Follow README setup in a clean supported environment.
 - [x] Run available-platform backend tests, Ruff, frontend tests, and production build;
-  production POSIX integration checks remain pending (see the phase report).
+  POSIX integration checks are outside Windows acceptance.
 - [ ] Deferred to final delivery (user): browser fixture import → index → search
   → highlighted source.
 - [x] Verify empty inputs, invalid paths, repeated imports, and indexing failures
-  using controlled fixture capture; real scanner checks remain pending on POSIX.
+  using controlled fixture capture. See 10A for Windows production tests.
 - [x] Verify failed reindexing preserves the previous completed snapshot through
-  the injected scanner; repeat with the production scanner on POSIX.
+  the injected scanner.
 - [x] Document the supported operating environment; defer native Windows scanning
   to a separate increment. The original POSIX-only limitation is superseded by 10A.
 - [ ] Fix baseline failures and record the verification evidence.
@@ -202,9 +227,8 @@ Manual browser acceptance remains deferred to the user.
 
 Use `docs/phases/phase-04-<task>-<topic>.md` for completed or partial task reports.
 Tasks 4.1–4.8 are implemented and available-platform automated checks pass.
-No Phase 4 feature tasks remain. Production POSIX scanner execution (8 skipped
-checks on Windows), clean supported-platform setup, and deferred user browser
-acceptance remain pending verification; Phase 4 is not fully release-certified.
+No Phase 4 feature tasks remain. Clean Windows setup and user browser
+acceptance remain pending verification.
 Phase 5 implementation is now also complete; see its report below.
 Checkpoint report: [Task 4.1 — Classes](docs/phases/phase-04-01-classes.md).
 Checkpoint report: [Task 4.2 — Modules](docs/phases/phase-04-02-modules.md).
@@ -231,8 +255,7 @@ Phase 4 acceptance checklist:
   concurrent reads of completed snapshots have portable automated coverage.
 - [x] README checks and cache-only real Jina regression pass; API/storage/frontend
   contracts and task reports are updated.
-- [ ] Run the production scanner/API suite on Linux/macOS or WSL; Windows cannot
-  verify POSIX descriptor, symlink, and traversal behavior.
+- POSIX scanner checks are outside Windows 11 acceptance.
 - [ ] User performs deferred browser acceptance after goal features are ready.
 
 ### Phase 5 — Add public Git imports
@@ -283,8 +306,7 @@ continue when saved encoder settings differ. Dense validation remains unchanged.
 The UI now provides Dense / BM25 lexical selection and selected-mode latency;
 changing modes clears stale results/previews. Hybrid was added in Phase 7 below. Portable
 formula/tokenization/API/restart/failure/source tests pass, including public-import
-commit metadata. Full application POSIX and deferred browser acceptance remain
-separately pending. Phase 7 is now also implemented; see below.
+commit metadata. User browser acceptance remains pending.
 
 Acceptance: lexical mode returns real BM25 rankings over the same corpus/version
 as dense mode.
@@ -309,7 +331,7 @@ All three UI modes are available with mode/latency/score descriptions. Portable
 arithmetic, scope/content, candidate-limit, lifecycle/source, and concurrent-snapshot
 tests pass. Controlled public-import and cached real Jina hybrid/restart checks
 also pass. Hybrid errors do not silently change modes; lexical remains independently
-usable. POSIX production scanner and user browser acceptance remain pending.
+usable. User browser acceptance remains pending.
 No retrieval-quality improvement is claimed before measurement. Next feature
 increment: **Phase 8 — retrieval benchmark**.
 
@@ -359,8 +381,7 @@ Verification: 246 ordinary backend passes (11 skips: 9 POSIX + 2 opt-in network)
 2 cached pretrained regressions, Ruff, 18 frontend tests/build. All 556 chunks were
 encoded with the pinned Jina model; 180 query/mode records have 540 timing samples.
 Human review is scheduled in Phase 11 after system implementation/integration;
-continue later development without waiting for it. Prior POSIX/browser gates
-remain explicitly deferred/pending.
+see the [review guide](experiments/README.md#first-review-on-windows-11).
 
 Acceptance: another developer can reproduce the reported metrics. No improvement
 claims are made without measurements.
@@ -406,7 +427,7 @@ RAG is handled clearly. If deferred, record that decision in the release notes.
 - [x] Implement keyboard-accessible source scrolling, focus/return-focus, and Escape
   close; automated markup checks pass. Actual keyboard/browser acceptance stays Phase 11.
 - [x] Add meaningful end-to-end API lifecycle coverage for the supported user journey;
-  portable and native Windows production capture pass; Linux/macOS execution remains pending.
+  portable and native Windows production capture passed.
 - [x] Keep backend/frontend checks configured in CI, including new lifecycle tests,
   explicit offline/disabled providers, and strict marker validation. Local checks pass.
 - [x] Review measured bottlenecks and document operational limits. Phase 8 timings
@@ -421,12 +442,10 @@ New checks cover the integrated import → compare all modes → source → unch
 import → concurrent failed reindex → replacement → stale rejection → restart flow,
 source corruption, quotas, and body limits. Frontend tests cover late success/error,
 closed/stale previews, terminal jobs, polling cancellation/outages, and resume.
-Reranking and alternate chunking ablations are explicitly deferred beyond this release.
+Reranking was deferred to the separate Phase 12 increment. Alternate chunking remains deferred.
 No new retrieval-quality claim or benchmark retuning is made.
 
-- [ ] Execute the production-scanner journey on Linux/macOS/WSL and record CI evidence;
-  Windows native production capture now passes through 10A without WSL.
-  Carry Linux/macOS/remote-CI execution into Phase 11.
+- [x] Verify native Windows production capture without WSL (10A).
 
 Acceptance: required workflows behave predictably through normal use and tested
 failure cases; no known critical correctness issues remain.
@@ -447,7 +466,7 @@ macOS without requiring WSL on Windows. No original phases are renumbered.
   and data-directory defaults, and same-source/per-OS dependency guidance.
 - [x] Configure backend/frontend CI for Windows, Ubuntu, and macOS; keep schema,
   source ranges, storage format, and existing retrieval policy unchanged.
-- [ ] Execute Linux/macOS CI and clean setup on those hosts; record results in Phase 11.
+- Linux/macOS CI execution and clean setup are outside this delivery.
 
 Report: [10A — Cross-platform support](docs/phases/phase-10a-cross-platform.md).
 Guide: [native development](docs/cross-platform-development.md).
@@ -462,15 +481,13 @@ was performed. Remaining final-delivery gates remain in Phase 11.
   verify an explicitly configured service/model, source permission, valid citations,
   provider errors, and abstention. Record the actual model/settings and evidence.
   With no configured model, keep explanations disabled and report this check pending.
-- [ ] Record a successful supported POSIX host/CI run, including the full lifecycle
-  journey and POSIX primitive cases still skipped on Windows; execute the three-OS
-  CI matrix and verify clean setup. Native Windows production journeys now pass.
+- [ ] Verify the full lifecycle and automated checks on Windows 11 during clean setup.
 - [ ] After the system is built and integrated, the user reviews benchmark judgments;
   record actual review decisions, correct labels, and regenerate reviewed metrics.
   Until then, keep all benchmark labels/results draft/provisional.
 - [ ] User performs deferred manual browser acceptance after goal features are
   implemented, including the fixture workflow and visible loading/error states.
-- [ ] Verify onboarding on a clean supported environment.
+- [ ] Verify onboarding on a clean Windows 11 environment.
 - [ ] Finalize setup, configuration, architecture, API, security, and evaluation docs.
 - [ ] Provide a repeatable import → index → compare modes → open source demo.
 - [ ] Include optional explanations in the demo only if Phase 9 is complete.
@@ -542,6 +559,8 @@ NCE_TEST_PRETRAINED=1 python -m pytest -m pretrained
 | 2026-11-29 | Increment 10A — Codex | Added shared capture policy and native Windows parent-relative handle scanning with junction/reparse/race protections; enabled production API/archive/lifecycle checks on Windows; added cross-platform setup/reload/check helper and three-OS backend/frontend CI; updated current operating guidance and phase report | Windows: 314 backend passes, 4 skips, 2 deselected; focused native/integration: 138 passes, 2 POSIX skips; development helper check, backend/helper lint, 29 frontend tests and build pass; links/whitespace pass. No WSL or new installation required for verification | Native Windows implementation verified. Phase 11 retains Linux/macOS/remote CI execution, clean onboarding, user browser acceptance, human review and live explanation-provider checks |
 
 | 2026-12-04 | Commit preparation — Codex | Prepared accumulated implementation and phase reports for version control; no feature changes | Frontend: 29 tests and build passed; backend/helper Ruff passed. Full backend checks attempted but Windows Application Control blocked Python/gRPC native dependencies, including outside the sandbox; 11 collection errors in the usable Python environment | Rerun backend checks on a host permitting its dependencies; retain Phase 11 acceptance tasks |
+
+| 2026-12-19 | Windows 11 scope and benchmark review preparation — Codex | Excluded Linux/macOS from final acceptance at user request. Added review walkthrough. All 60 decisions still draft. | Windows 11 README checks passed outside sandbox with existing phase1-backend environment. 314 backend passed, 4 skipped, 2 deselected, Ruff passed, 29 frontend passed and build passed. | Clean Windows onboarding, user browser checks, human review and optional live provider verification remain open. |
 
 For each future entry, record the owner, related commit/PR, commands and actual
 outcomes, acceptance evidence, blockers, and the next unchecked task. Update phase

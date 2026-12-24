@@ -13,6 +13,30 @@ diagnostic measurements, not the proposal's human-verified final benchmark.
 
 ## Inputs and review
 
+### First review on Windows 11
+
+1. Open [review.md](review.md) in Markdown preview. Start with `itsdangerous-01`.
+   Read the question before looking at any search rankings. No local server or
+   model is needed.
+2. Follow the pinned `base64_decode` link. Check lines 28–38 for the padding
+   calculation and the order of operations. Does this function directly answer
+   the question? Is another symbol also a valid answer? Check the proposed
+   rationale, range, and grade for each symbol.
+3. Suggested rubric — 3 directly answers the question, 2 provides substantial
+   partial evidence, 1 supplies useful context. Remove irrelevant targets.
+   If you are unsure, leave the record in draft and note what needs checking.
+4. Record your decision by query ID in [dataset.jsonl](dataset.jsonl), keeping
+   one JSON object per line. You can also give the project maintainer your name,
+   actual review date, IDs, decisions and any corrections in batches for entry.
+   Approve valid records after corrections. Reject unusable questions, which
+   excludes them from scoring and reduces coverage. Leave the original run's
+   dataset under `results/` unchanged.
+
+The packet is a static reference. Track progress from the project root in PowerShell
+with `Get-Content experiments/dataset.jsonl -Encoding UTF8 | ForEach-Object { (ConvertFrom-Json $_).review.status } | Group-Object`.
+
+### Files and scoring rules
+
 - `corpus.json` pins itsdangerous, schedule, and MarkupSafe to full Git SHAs.
 - `query-drafts.json` preserves the original authored seed definitions.
 - `dataset.jsonl` is the source of truth for queries, symbol IDs, graded judgments,

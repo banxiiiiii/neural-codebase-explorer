@@ -1,18 +1,37 @@
 # Neural Codebase Explorer
 
+[中文实现详解与运行指南](docs/implementation.zh-CN.md)
+
 Import a local Python folder or public GitHub repository, index its functions,
 methods, classes, and module statements, and search for
 code by describing what it does. Results show the indexed snippet and exact
 source lines. The initial flow from [the proposal](neural_codebase_explorer_proposal.md#14-first-codex-implementation-assignment)
 now includes durable snapshots, jobs, vector storage, BM25, and hybrid retrieval.
 
+## Windows 11 ML demonstration
+
+The [demo guide](docs/ml-demo.md) covers the interactive map, similar code, method comparison,
+feedback, model activation and rollback. Use two PowerShell terminals from the project root.
+With this machine's existing environment and Jina cache, run these commands separately.
+
+```powershell
+python dev.py --env .local/phase1-backend --demo --cached-ml backend
+python dev.py --demo frontend
+```
+
+Open [the isolated demo](http://127.0.0.1:5177), choose **Index sample**, then **Search**.
+Open **Models** and select **Replay simulated feedback**. Review the candidate before activating it. For a ready candidate on the simulated pairs,
+use the [offline training demonstration](docs/ml-demo.md#choosing-the-training-example).
+Use the setup below on a new machine. With a fresh environment, `python dev.py --demo backend`
+uses the offline encoder. The [optional analytics packages](docs/ml-demo.md#setup) enable clustering.
+
 ## Run locally
 
 Use Python 3.11 or later and Node 22.12 or later on **Windows, Linux, or macOS**.
 Native Windows scanning is implemented; WSL is optional. Dependency installation
 requires package-registry access. The default configuration needs no model download,
-API key, database server, or Docker. Windows local-drive/NTFS capture is verified;
-Linux/macOS and remote CI execution remain final acceptance checks.
+API key, database server, or Docker. Windows local-drive/NTFS capture is verified.
+Final acceptance targets Windows 11. Linux and macOS remain unverified and out of scope.
 
 From the project root, set up native dependencies once:
 
@@ -124,8 +143,9 @@ python -m pip install -e '.[model]'
 NCE_EMBEDDING_BACKEND=jina uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The Jina adapter encodes locally on CPU. The first nonempty indexing job may
-download roughly 1 GB of weights. Installation and inference need additional
+The app loads Jina from cache only. Prepare its weights explicitly before indexing.
+The adapter uses available CUDA hardware with CPU fallback. Set `NCE_DEVICE=cpu`
+for CPU execution. The initial opt-in download is roughly 1 GB. Installation and inference need additional
 disk space and RAM. Compatibility depends on the PyTorch wheels available for
 your Python version and platform. Review the model's CC BY-NC 4.0 license
 before use. [Jina model card](https://huggingface.co/jinaai/jina-code-embeddings-0.5b)

@@ -105,3 +105,12 @@ test("hybrid search submits the requested mode and preserves RRF score and sourc
   assert.equal(response.results[0].score, 2 / 61);
   assert.equal(response.results[0].start_line, 82);
 });
+
+test("feedback persists only identifiers and an explicit label",async t=>{
+  const spy=t.mock.method(globalThis,"fetch",async (_input: RequestInfo|URL, options?:RequestInit)=>{
+    assert.deepEqual(JSON.parse(String(options?.body)),{repo_id:"r",index_version:"v",session:"s",symbol_id:"i",label:1});
+    return Response.json({votes:{i:1},order:["i"]});
+  });
+  await api.vote({repo_id:"r",index_version:"v",session:"s",query:"private",latency_ms:0,results:[]},"i",1);
+  assert.equal(spy.mock.callCount(),1);
+});

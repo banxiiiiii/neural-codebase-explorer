@@ -13,6 +13,8 @@ import { DiagnosticsPanel } from "./diagnostics.js";
 import { ExplanationPanel } from "./explanations.js";
 import type { DiagnosticsResponse } from "./api.js";
 import "./style.css";
+import { Explorer } from "./explorer.js";
+import "./explorer.css";
 
 const SAMPLE_QUERY = "Where do we normalize inputs before forecasting?";
 const EXAMPLE: SearchResult = {
@@ -38,6 +40,12 @@ function message(error: unknown) {
 }
 
 function App() {
+  const [learning, setLearning] = useState(false);
+  const [feedback, setFeedback] = useState(true);
+  const [adaptive, setAdaptive] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [neural, setNeural] = useState(false);
+  const [canRank, setCanRank] = useState(false);
   const [model, setModel] = useState("");
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repoId, setRepoId] = useState("");
@@ -46,6 +54,17 @@ function App() {
   const [gitUrl, setGitUrl] = useState("");
   const [query, setQuery] = useState(SAMPLE_QUERY);
   const [searchMode, setSearchMode] = useState<AvailableSearchMode>("dense");
+  useEffect(() => {
+    let current = true;
+    api.models().then(status => {
+      if (!current) return;
+      setCanRank(!!status.reranker);
+      setDemo(status.demo);
+      setLearning(status.learning);
+      if (status.demo) setSearchMode("hybrid");
+    }).catch(() => {});
+    return () => { current = false; };
+  }, []);
   const [job, setJob] = useState<IndexJob>();
   const [importing, setImporting] = useState(false);
   const [session] = useState(() => new SearchSession(api));
@@ -152,7 +171,9 @@ function App() {
     event.preventDefault();
     if (!repoId || !query.trim()) return;
     setError("");
-    await session.search({ repo_id: repoId, query: query.trim(), mode: searchMode });
+    await session.search({ repo_id: repoId, query: query.trim(), mode: searchMode,
+      feedback: searchMode==="hybrid" && learning && feedback, adaptive: searchMode==="hybrid" && learning && feedback && adaptive,
+      rerank: searchMode === "hybrid" && neural });
   }
 
   async function openSource(result: SearchResult) {
@@ -166,6 +187,7 @@ function App() {
 
   return (
     <main className="workspace">
+      {demo && <div className="demo-banner">Demo workspace · Simulated feedback · Isolated models</div>}
       <header className="masthead">
         <div>
           <p className="eyebrow">Python repository search</p>
@@ -176,9 +198,12 @@ function App() {
       <div className="layout">
         <aside className="panel">
           <h2>Repository</h2>
-          <RepositoryImportForm sourceType={sourceType} source={sourceType === "local" ? path : gitUrl}
+          {demo ? <form onSubmit={importRepository}>
+            <p>Forecast lab · Local Python sample</p>
+            <button disabled={importing || searching}>Index sample</button>
+          </form> : <RepositoryImportForm sourceType={sourceType} source={sourceType === "local" ? path : gitUrl}
             disabled={importing || searching} onType={setSourceType}
-            onSource={sourceType === "local" ? setPath : setGitUrl} onSubmit={importRepository} />
+            onSource={sourceType === "local" ? setPath : setGitUrl} onSubmit={importRepository} />}
           <div className="job" role="status">
             {importing && !job && "Starting import…"}
             {job && <><span>Indexing: {job.status.toLowerCase()}</span>
@@ -207,6 +232,17 @@ function App() {
           <SearchControls query={query} mode={searchMode} onQuery={(value) => { clearResults(); setQuery(value); }}
             disabled={searching || !repoId} onSubmit={search}
             onMode={(mode) => { setSearchMode(mode); clearResults(); }} />
+          {searchMode === "hybrid" && <label className="option">
+            <input type="checkbox" disabled={!canRank || searching} checked={neural}
+              onChange={e => { setNeural(e.target.checked); clearResults(); }} />
+            Neural reranking · {canRank ? "Experimental" : "Configure Qwen to enable"}
+          </label>}
+          {searchMode==="hybrid" && learning && <>
+            <label className="option"><input type="checkbox" checked={feedback} disabled={searching}
+              onChange={e=>{setFeedback(e.target.checked);clearResults();}}/>Enable local feedback · Save explicit votes</label>
+            <label className="option"><input type="checkbox" checked={feedback && adaptive} disabled={!feedback || searching}
+              onChange={e=>{setAdaptive(e.target.checked); clearResults();}}/>Use activated ranker when available</label>
+          </>}
           {error && <p className="error" role="alert">{error}</p>}
           {searchError && <p className="error" role="alert">{searchError}</p>}
           {importing && repoId && <p role="status">Indexing continues in the background. Searches use the last completed index.</p>}
@@ -222,8 +258,14 @@ function App() {
             <h2>{response.results.length ? `${response.results.length} results` : "No results"}</h2>
             <p>{modeLabel(resultMode ?? "dense")} · {response.latency_ms.toFixed(1)} ms · {response.query}</p>
             {!response.results.length && <p>Try a function name, a filename, different wording, or another search mode.</p>}
-            {response.results.map((result) => <ResultCard key={result.chunk_id} result={result} onOpen={openSource}
-              repository={repositories.find((repo) => repo.repo_id === response.repo_id)} />)}
+            {response.session && <p>{response.profile ? "Learned ranker #"+response.profile : "Baseline order"} · Votes refine this search immediately.</p>}
+            {response.ranking && <p>{response.ranking.method} · {response.ranking.device} · {response.ranking.elapsed_ms.toFixed(1)} ms {response.ranking.fallback}</p>}
+            <Explorer key={response.index_version + response.query} data={response}
+              repository={repositories.find(repo => repo.repo_id === response.repo_id)}
+              open={openSource} linked={(owner, result) => {
+                sourceOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                void session.openLinked(response, owner, result);
+              }} />
           </div>}
           {preview && <SourcePreview {...preview} onClose={closeSource} />}
           <ExplanationPanel repoId={repoId} indexVersion={detailsVersion} question={query} mode={searchMode} />

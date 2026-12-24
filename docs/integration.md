@@ -76,7 +76,8 @@ This increment changes no ranking policy, model, candidate window, or benchmark 
 No speedup or scale claim is made. Further model/CPU tuning requires a concrete target
 and new measurements; it is deferred instead of adding an unmeasured optimization.
 
-Optional reranking, alternate chunking ablations, new languages, hosted generation,
+[Experimental reranking and the isolated demo](ml-demo.md) are available on Windows 11.
+Alternate chunking ablations, new languages, hosted generation,
 and distributed storage remain separate future increments. Required delivery and
 acceptance take priority; these optional experiments do not become Phase 11 blockers.
 
@@ -102,8 +103,7 @@ and accessible escaped source markup without a browser.
 CI runs ordinary backend and frontend checks on Ubuntu, Windows, and macOS, with
 offline embeddings and disabled generation. Production journeys use each OS's native
 scanner. Windows capture and lifecycle are verified locally without WSL. A configured
-job is not evidence of a successful remote run: record Linux/macOS and remote CI
-execution in Phase 11. No OS installation was attempted.
+job does not establish a successful remote run. Windows 11 is the acceptance target. No OS installation was attempted.
 
 Phase 11 must record supported-host/CI results, clean onboarding, user browser and
 keyboard acceptance, human benchmark/answer review, and the deferred live provider

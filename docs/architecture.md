@@ -305,3 +305,23 @@ human review, Linux/macOS execution, and manual browser acceptance remain separa
 tracked. The next increment is final delivery/acceptance. Verify pretrained inference
 and measure CPU memory, indexing time, and latency before selecting the default
 semantic encoder.
+
+## Search intelligence on Windows
+
+The [demo](ml-demo.md) exercises four read paths on a single completed snapshot.
+`SearchService` ranks independent queries. The comparison service shares scored lists,
+retains per-column source fragments and separates stage timings. A lazy local Qwen
+scorer may rescore a grouped hybrid pool. `Runtime` serializes neural work and owns
+the active device independently of the versioned embedding recipe.
+
+`exploration` reduces each symbol to one normalized vector. A bounded map worker
+projects them on demand. Neighbor search compares the original vectors. All
+cross-view selections carry their repository ID and version to source previews.
+
+`learning` stores votes and numeric parameters in a separate SQLite database. A
+bounded in-memory session holds the candidate features and vectors needed for
+immediate feedback. Training uses query-disjoint groups and immutable inputs.
+A single worker produces inactive candidates. Compare-and-set activation and rollback
+persist independently of snapshot cleanup. Profiles are scoped by repository,
+feature schema, chunking, encoder, hybrid settings and reranker revision.
+The sample replay route exists only in the marked demo workspace.

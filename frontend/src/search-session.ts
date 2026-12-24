@@ -1,4 +1,4 @@
-import type { SearchRequest, SearchResponse, SearchResult, SourceFile } from "./api.js";
+import type { SourceRef, Scope, SearchRequest, SearchResponse, SearchResult, SourceFile } from "./api.js";
 
 export interface SearchTransport {
   search(request: SearchRequest): Promise<SearchResponse>;
@@ -8,7 +8,7 @@ export interface SearchState {
   searching: boolean;
   response?: SearchResponse;
   mode?: SearchRequest["mode"];
-  preview?: { result: SearchResult; file?: SourceFile };
+  preview?: { result: SourceRef; file?: SourceFile };
   error: string;
 }
 const message = (error: unknown) => error instanceof Error ? error.message : "Unexpected error.";
@@ -50,10 +50,17 @@ export class SearchSession {
   async open(result: SearchResult) {
     const response = this.state.response;
     if (!response || !response.results.includes(result)) return;
+    return this.openLinked(response, response, result);
+  }
+  async openLinked(response: SearchResponse, owner: Scope, result: SourceRef) {
+    if (response !== this.state.response || response.repo_id !== owner.repo_id ||
+      response.index_version !== owner.index_version) return;
     const generation = ++this.sourceGeneration;
     this.publish({ ...this.state, preview: { result }, error: "" });
     try {
       const file = await this.transport.source(response.repo_id, result.file_path, response.index_version);
+      if (file.index_version !== response.index_version || file.file_path !== result.file_path)
+        throw new Error("The index changed. Run your search again.");
       if (generation === this.sourceGeneration) this.publish({ ...this.state, preview: { result, file } });
     } catch (error) {
       if (generation === this.sourceGeneration) this.publish({ ...this.state, preview: undefined, error: message(error) });

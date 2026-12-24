@@ -45,3 +45,15 @@ test("source preview offers a labelled keyboard focus target and close instructi
   const ready = renderToStaticMarkup(<SourcePreview result={result} file={{ code: "one\ntwo\nthree\nfour" }} onClose={() => {}} />);
   assert.equal(Array.from(ready.matchAll(/code-line highlighted/g)).length, 2);
 });
+
+test("exploration keeps rankings, voting and source controls together", async () => {
+  const {Explorer}=await import("../src/explorer.js");
+  const result={chunk_id:"hit",symbol_id:"a",symbol_name:"scale",file_path:"x.py",code:"pass",
+    score:.032,commit_sha:"fixture",start_line:3,end_line:3};
+  const html=renderToStaticMarkup(<Explorer data={{repo_id:"repo",index_version:"v",session:"token",
+    results:[result],latency_ms:2,query:"Q"}} open={()=>{}} linked={()=>{}}/>);
+  for (const label of ["Map","Similar","Compare","Models","Feedback for scale","Useful","Undo","Open source","0.0320"]) {
+    assert.ok(html.includes(label),label);
+  }
+  assert.ok(!html.includes("token"));
+});

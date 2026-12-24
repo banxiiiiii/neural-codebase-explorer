@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "lint": "tsc --noEmit",
@@ -11,6 +13,10 @@
     "test": "tsc -p tsconfig.test.json && node --test --test-isolation=none \".test-build/tests/*.test.js\""
   },
   "dependencies": {
+    "@types/d3-selection": "^3.0.14",
+    "@types/d3-zoom": "^3.0.9",
+    "d3-selection": "^3.0.1",
+    "d3-zoom": "^3.0.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

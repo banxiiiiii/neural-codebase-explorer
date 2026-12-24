@@ -33,7 +33,8 @@ export function CodeLines({ code, firstLine = 1, highlight }: {
   );
 }
 
-export function ResultCard({ result, onOpen, repository }: {
+export function ResultCard({ result, onOpen, repository, rank, original }: {
+  rank?: number; original?: number;
   result: SearchResult;
   onOpen?: (result: SearchResult) => void;
   repository?: Repository;
@@ -43,8 +44,9 @@ export function ResultCard({ result, onOpen, repository }: {
     <article className="result">
       <header className="result-header">
         <div>
-          <h3>{result.symbol_name}</h3>
+          <h3>{rank && <span className="rank">{original && original !== rank ? "#"+original+" → " : ""}#{rank} </span>}{result.symbol_name}</h3>
           <p>{result.file_path} · L{result.start_line}–{result.end_line}</p>
+          {rank && <small className="caption">Retrieval score · {result.score.toFixed(4)}</small>}
           {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">View at commit on GitHub</a>}
         </div>
         {onOpen && (

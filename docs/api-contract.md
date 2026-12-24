@@ -40,7 +40,7 @@ Line numbers are one-based and inclusive. Dense scores are cosine similarities;
 lexical scores are positive BM25 values, which can exceed 1; hybrid uses RRF scores.
 Scores are relative
 to the selected method/query/corpus and are not calibrated across modes. Dense
-is the default. Unsupported remote sources and reranking receive HTTP 400.
+is the default. Unsupported remote sources receive HTTP 400. See optional reranking below.
 
 ## Optional explanations (Phase 9)
 
@@ -415,3 +415,33 @@ metadata schema versions, or missing/corrupt active index data fail startup inst
 of serving a partially restored index. Unreferenced candidate/obsolete versions
 are cleaned after publication and during startup. Cleanup failure is logged and
 retried later, while complete active versions are still validated and restored.
+
+## Neural reranking
+
+GET /api/ml/status reports encoder and optional reranker model, revision, dimension, active device and fallback (null until applicable). POST /api/search with rerank=true requires hybrid mode and NCE_RERANKER=qwen, otherwise 400. The optional ranking object contains method, device, model, revision, fallback, original_ranks and original_scores keyed by chunk ID, and elapsed_ms. A failed scorer returns the original hybrid list with an explicit fallback. Neural scores are relative. The pool covers at least the requested top_k up to 50, targeting 20 distinct symbols when available.
+
+## Whole repository map
+
+GET /api/repos/{repo_id}/map?index_version=… returns repo_id, index_version and state (pending, busy, failed, ready). Poll pending/busy. Ready includes method, build_ms, encoder and points with symbol and chunk IDs, symbol_name, file_path, inclusive lines, x, y, projected and cluster (-1 means ungrouped). No vectors or code are sent. retry=true rebuilds completed work. A stale version returns 409.
+
+## Similar code
+
+POST /api/similar accepts repo_id, index_version, symbol_id and optional top_k (1–50, default 8). Returns repo_id, index_version and results with score equal to symbol cosine similarity. Unknown symbol returns 404, stale index 409. No comparable vector yields an empty list.
+
+## Ranking comparison
+
+POST /api/compare accepts repo_id, index_version, query and optional top_k (default 10, maximum 50). Returns repo_id, index_version, columns mapping available lexical, dense, hybrid and neural methods to ranked SearchResult lists, unavailable mapping omitted modes to reasons, and timings in milliseconds (lexical, encoding, dense, fusion, neural, total as applicable). Reindex conflicts return 409.
+
+## Adaptive ranking
+
+POST /api/search accepts optional feedback and adaptive booleans (both false by default, hybrid only). Either returns an opaque session for 30 minutes or until capacity eviction (96 sessions). Adaptive opts into active weights, if present, and returns the profile ID. Fixed modes are unchanged. Feedback persists only after a vote. The order reflects the selected profile or refinement. The original retrieval scores retain their own scales.
+
+POST /api/feedback accepts repo_id, index_version, session, symbol_id, label (+1 useful, -1 unhelpful, 0 undo). Returns order (symbol IDs) and votes (map). Stale or unknown impressions return 409. Votes are local, with no raw query or source in the training database. One eligible question needs both labels in one search. After 30 distinct groups with at least 24 training and six validation groups, then 10 more, training runs in the background.
+
+GET /api/rankers?repo_id=…&index_version=… returns active ID or null, groups, votes and recent runs (id, parent, state, groups, created, metrics). Metrics include train and validation counts, eligible, current and candidate nDCG, agreement, evaluation ms and per_query nDCG. A ready candidate strictly improves judged nDCG without reducing pairwise agreement. POST /api/rankers accepts repo_id, index_version, expected (active ID or null), target (candidate ID, previously active ID or null for baseline rollback) and action activate or rollback. Returns refreshed status, or 409 on conflicts.
+
+## Isolated ML demonstration
+
+GET /api/ml/status also returns demo and learning booleans plus cuda (null or allocated_mib and peak_mib for the process). A missing feedback store leaves standard modes usable. Demo API requests require the X-NCE-Mode header set to demo, supplied by the demo Vite proxy. The ordinary server rejects mismatched demo requests with 409. This separates local modes and is not authentication.
+
+POST /api/demo/replay exists only in the marked demo workspace. Send repo_id and index_version for the indexed sample. The response contains simulated=true, submitted and total question counts. Concurrent replay or an expired snapshot returns 409. Use the demo backend helper with --fresh for a new storage directory.
