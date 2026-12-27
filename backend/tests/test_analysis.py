@@ -132,6 +132,49 @@ def test_forest_is_repeatable_for_identical_and_subsampled_rows():
     assert max(scores) == scores[-1]
 
 
+@pytest.mark.parametrize(
+    "before_loop,loop_body",
+    [("pass", "record(value)"), ("total = 0", "pass")],
+    ids=["leaf-before-loop", "leaf-in-loop-body"],
+)
+def test_analysis_handles_loops_with_leaf_statements(tmp_path, before_loop, loop_body):
+    (tmp_path / "repo").mkdir()
+    files = {
+        "fixture.py": (
+            "def record(value): return value\n"
+            "def process(values):\n"
+            f"    {before_loop}\n"
+            "    for value in values:\n"
+            f"        {loop_body}\n"
+            "    return record(values)\n"
+        ),
+    }
+    settings = Settings(workspace=tmp_path, data_dir=tmp_path / "data")
+    with TestClient(application(settings, files), raise_server_exceptions=False) as client:
+        ids, job = index(client)
+        assert job["status"] == "COMPLETED", job
+        search = client.post(
+            "/api/search", json=dict(repo_id=ids["repo_id"], query="process", mode="lexical")
+        )
+        assert search.status_code == 200, search.text
+        result = search.json()
+        process = next(row for row in result["results"] if row["symbol_name"] == "process")
+        scope = dict(repo_id=ids["repo_id"], index_version=result["index_version"])
+        body = dict(scope, symbol_id=process["symbol_id"])
+
+        graph = client.post("/api/graph", json=body)
+        assert graph.status_code == 200, graph.text
+        [related] = graph.json()["results"]
+        assert related["source"]["symbol_name"] == "record"
+        assert related["relations"] == ["calls"]
+        for endpoint in ("clones", "graph/learned", "impact"):
+            response = client.post(f"/api/{endpoint}", json=body)
+            assert response.status_code == 200, (endpoint, response.text)
+        anomalies = client.post("/api/anomalies", json=scope)
+        assert anomalies.status_code == 200, anomalies.text
+        assert anomalies.json()["count"] == 2
+
+
 def test_learned_graph_and_directional_impact(analyzed):
     client, scope, names, _ = analyzed
     body = dict(**scope, symbol_id=names["ramp"])

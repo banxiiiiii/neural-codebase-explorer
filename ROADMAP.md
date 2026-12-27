@@ -119,7 +119,8 @@ evaluation and manual acceptance remain open.
 
 - [x] Extract static relationships and rank direct and two-step neighbors.
 - [x] Follow versioned source links. [Report](docs/phases/phase-21-graph.md)
-  covers imports, calls, references, inheritance and ambiguous names.
+  covers imports, calls, references, inheritance, ambiguous names and the
+  loop-analysis crash fixed across five endpoints.
 
 ## Phase 20 · Intelligent search routing
 
@@ -671,6 +672,7 @@ NCE_TEST_PRETRAINED=1 python -m pytest -m pretrained
 | 2026-12-25 | Phase 31 — Codex | [Adapter](docs/phases/phase-31-adapter.md) | Windows 11 `python dev.py --env .local/phase1-backend check` passed. 386 backend passed, 4 skipped, 5 deselected. Ruff, 51 frontend tests and build passed. All 19 focused tests passed. | Human and browser acceptance remain pending. |
 | 2026-12-26 | Phase 11 maintenance — Codex | [Diagnostics and Git hygiene](docs/phases/phase-11-delivery.md) | Windows 11 `python dev.py --env .local/phase1-backend check` passed. Backend 395 passed, 4 skipped, 5 deselected. Both Ruff checks, 51 frontend tests and build passed. Git check accepted a clean fixture and rejected forced additions. | Verify a clean Windows setup. Browser, provider and human review remain pending. |
 | 2026-12-27 | Phase 11 delivery — Codex | [Final report](docs/delivery.md), Vite patch, automated source audit and provisional rescore | Clean Windows setup passed with approved gRPC. 396 backend passed, 4 skipped, 5 deselected. Ruff, 51 frontend tests, build, headless Chrome, and both live GitHub tests passed. | Physical Windows picker interaction and optional model evaluation remain open. |
+| 2026-12-27 | Phase 21 maintenance — Codex | [Fixed a shared loop-analysis crash](docs/phases/phase-21-graph.md) in Graph, Clones, Anomalies, Learned Graph and Change Impact. | Both regression cases reproduced HTTP 500 before the fix. All five endpoints returned HTTP 200 on four restored snapshots. README checks passed with 398 backend tests, 4 skips, 5 deselections, both Ruff checks, 51 frontend tests and the build. | Manual browser acceptance remains deferred. |
 
 For each future entry, record the owner, related commit/PR, commands and actual
 outcomes, acceptance evidence, blockers, and the next unchecked task. Update phase

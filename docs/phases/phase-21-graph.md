@@ -40,6 +40,29 @@ checks, 42 frontend tests, TypeScript and Vite build passed. Starlette emitted
 its existing TestClient warning. Manual browser acceptance, live explanation
 checks and human evaluation remain deferred.
 
+### 2026-12-27 · Shared analysis crash fix
+
+The shared Tree-sitter analyzer raised an `IndexError` when its sum-loop
+recognizer encountered a statement such as `pass` immediately before a loop
+or as the only statement in its body. This interrupted Graph, Clones,
+Anomalies, Learned Graph and Change Impact while building the snapshot's
+analysis cache.
+
+`structure.py` now checks the statement shape before reading its children.
+Ordinary loops continue through branch, call and reference extraction.
+Existing completed indexes can be used without reindexing.
+
+Both new API regression cases reproduced HTTP 500 before the fix. They now
+exercise all five endpoints and verify that the graph still reports a call
+and that anomaly analysis still counts both functions. The existing clone
+test also verifies that an accumulator loop still matches a comparable
+`sum` implementation. All five endpoints returned HTTP 200 on restored copies
+of four local snapshots, including the two that reproduced the original
+exception. On Windows 11, `python dev.py --env .local/phase1-backend check`
+passed with 398 backend tests, 4 skips and 5 deselections. Both Ruff checks,
+51 frontend tests and the production build passed. Manual browser acceptance
+remains deferred.
+
 ## Limitations
 
 Static links can miss dynamic dispatch, external libraries, wildcard imports,

@@ -57,11 +57,22 @@ def is_sum_loop(node):
     previous = node.prev_named_sibling
     block = node.child_by_field_name("body")
     target = node.child_by_field_name("left")
-    if not previous or not block or not target or block.named_child_count != 1:
+    if (
+        previous is None
+        or previous.type != "expression_statement"
+        or previous.named_child_count != 1
+        or block is None
+        or block.named_child_count != 1
+        or target is None
+    ):
         return False
+    statement = block.named_child(0)
+    if statement.type != "expression_statement" or statement.named_child_count != 1:
+        return False
+
     init = previous.named_child(0)
-    update = block.named_child(0).named_child(0)
-    if not init or not update or init.type != "assignment" or update.type != "augmented_assignment":
+    update = statement.named_child(0)
+    if init.type != "assignment" or update.type != "augmented_assignment":
         return False
 
     def text(node, field):
