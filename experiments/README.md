@@ -1,19 +1,45 @@
 # Reproducible retrieval benchmark
 
-Scope requested by the user: **60 queries across 3 public Python repositories**.
-The corpus commits and judgments are versioned here. Human review was explicitly
-deferred by the user on 2026-11-29 until the system is built and integrated.
-Continue development without waiting for review; keep all 60 judgments as drafts.
-Review belongs to final acceptance (Phase 11). Imported source, model
+The benchmark covers **60 queries across 3 public Python repositories**.
+Phase 11 used an automated audit and a Codex source-evidence pass for delivery.
+The corpus commits and 60 draft query records are versioned here. Imported source, model
 weights, SQLite/Qdrant stores, and temporary archives stay under ignored `.local/`.
 
-**Labels are assistant-authored drafts awaiting human review.** Their source
-targets were inspected, but no human approval has been invented. Draft scores are
-diagnostic measurements, not the proposal's human-verified final benchmark.
+**Results are provisional.** The audit verifies exact source references. Relevance
+grades and the coverage of possible answers remain assistant-authored.
 
-## Inputs and review
+## Phase 11 source audit and rescore
 
-### First review on Windows 11
+From `backend/`, with the backend environment active and a completed benchmark
+capture under `.local/benchmark/workspace/prepared`:
+
+```powershell
+python -m app.benchmark audit --index-dir ../.local/benchmark/workspace/prepared --output ../.local/benchmark/source-audit
+python -m app.benchmark evaluate --run-dir ../experiments/results/provisional-jina --output ../.local/benchmark/audited-scores --include-drafts
+```
+
+Use fresh output directories. The audit loads the completed snapshots for the
+three pinned commits. It checks each evidence record against the symbol catalog
+and each of the 556 chunk ranges against the captured file contents. It flags
+two overloaded names with exact implementation ranges and four test queries
+sharing a judged symbol with a development query. See the
+[machine-readable audit](results/phase11-source-audit/audit.json).
+
+Codex added `_move_to_next_weekday` as a grade-2 supporting target for
+`schedule-20`. The source shows that `Job._schedule_next_run` calls it for the
+weekday-selection step the question asks to trace. The working dataset now
+contains 75 judgments. All 60 query records retain draft status.
+
+The evaluator checks the saved prediction digest, query fingerprint, exact
+chunk references, and all 180 query/mode records. It regenerates
+[the comparison](results/phase11-source-audit/comparison.md) from the saved
+rankings and timings with the current judgments. It does not run inference.
+From the project root, `python experiments/evaluation_report.py` regenerates
+the dashboard summary from the same inputs.
+
+## Inputs and optional independent review
+
+### Review walkthrough
 
 1. Open [review.md](review.md) in Markdown preview. Start with `itsdangerous-01`.
    Read the question before looking at any search rankings. No local server or
@@ -80,7 +106,7 @@ python -m app.benchmark index --backend jina --threads 4 \
 python -m app.benchmark review \
   --index-dir ../.local/benchmark/workspace/prepared --output ../.local/benchmark/review.md
 
-# Provisional diagnostics, while human review is pending:
+# Provisional diagnostics using draft judgments:
 python -m app.benchmark run --backend jina --threads 4 --repeats 3 \
   --index-dir ../.local/benchmark/workspace/jina-index \
   --output ../.local/benchmark/reproduced-jina --include-drafts

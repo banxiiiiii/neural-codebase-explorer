@@ -3,6 +3,7 @@ from pathlib import Path
 from time import perf_counter
 
 from app.benchmark.artifacts import load_corpus, load_queries, write_json
+from app.benchmark.audit import audit
 from app.benchmark.corpus import build_index, index_manifest, prepare
 from app.benchmark.evaluation import evaluate, review_packet
 from app.benchmark.runner import execute_run
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def main():
     parser = argparse.ArgumentParser(description="Pinned-source benchmark. Draft labels are never reported as human reviewed.")
-    parser.add_argument("command", choices=("prepare", "index", "review", "run", "evaluate"))
+    parser.add_argument("command", choices=("prepare", "index", "review", "audit", "run", "evaluate"))
     parser.add_argument("--corpus", type=Path, default=ROOT / "experiments/corpus.json")
     parser.add_argument("--dataset", type=Path, default=ROOT / "experiments/dataset.jsonl")
     parser.add_argument("--workspace", type=Path, default=ROOT / ".local/benchmark/workspace")
@@ -35,14 +36,20 @@ def main():
     if args.threads < 1:
         parser.error("threads must be positive")
     workspace = args.workspace.resolve()
-    corpus = load_corpus(args.corpus) if args.command in {"prepare", "index", "run"} else None
+    corpus = load_corpus(args.corpus) if args.command in {"prepare", "index", "run", "audit"} else None
     index = args.index_dir.resolve() if args.index_dir else None
     if args.command == "prepare":
         if index is None:
             parser.error("prepare needs --index-dir")
         prepare(corpus, workspace, index)
         return
-    queries = load_queries(args.dataset) if args.command in {"review", "run", "evaluate"} else None
+    queries = load_queries(args.dataset) if args.command in {"review", "run", "evaluate", "audit"} else None
+    if args.command == "audit":
+        if index is None or args.output is None:
+            parser.error("audit needs --index-dir and --output")
+        result = audit(corpus, workspace, index, queries, args.output)
+        print(f"Checked {result['judgments']} evidence ranges across {result['queries']} queries.")
+        return
     if args.command == "review":
         if index is None or args.output is None:
             parser.error("review needs --index-dir and --output")

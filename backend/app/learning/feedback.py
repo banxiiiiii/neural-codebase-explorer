@@ -7,6 +7,7 @@ from hashlib import sha256
 from time import monotonic
 
 from app.learning.trainer import dot
+from app.schemas.insights import Confidence
 
 
 @dataclass
@@ -19,6 +20,8 @@ class Session:
     query: list
     order: list
     profile: int | None
+    weights: list | None = None
+    confidence: Confidence | None = None
     token: str = field(default_factory=lambda: secrets.token_hex(16))
     votes: dict = field(default_factory=dict)
     expires: float = field(default_factory=lambda: monotonic() + 1800)
@@ -38,6 +41,10 @@ class Session:
         old = {s: i for i, s in enumerate(self.order)}
         # Keep direct preferences first, blend centroid and baseline ranks within each band.
         return sorted(self.order, key=lambda s: (-self.votes.get(s, 0), ranks[s] + 0.5 * old[s]))
+
+
+def query_digest(query):
+    return sha256(" ".join(query.casefold().split()).encode()).hexdigest()
 
 
 def create_session(key, snapshot, request, comparison, profile, weights):
@@ -72,11 +79,12 @@ def create_session(key, snapshot, request, comparison, profile, weights):
     session = Session(
         key,
         snapshot.version,
-        sha256(normalized.encode()).hexdigest(),
+        query_digest(request.query),
         features,
         vectors,
         comparison.vector,
         [h.symbol_id for h in pool],
         profile,
+        weights=weights,
     )
     return session, pool

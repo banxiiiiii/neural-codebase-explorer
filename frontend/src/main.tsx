@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api.js";
 import type { AvailableSearchMode, ImportSourceType, IndexJob, Repository, SearchResult } from "./api.js";
-import { modeLabel, SearchControls } from "./search-controls.js";
+import { modeLabel, QueryIntentSummary, SearchControls } from "./search-controls.js";
 import { RepositoryImportForm } from "./imports.js";
 import { ResultCard } from "./results.js";
 import { SearchSession } from "./search-session.js";
@@ -14,6 +14,8 @@ import { ExplanationPanel } from "./explanations.js";
 import type { DiagnosticsResponse } from "./api.js";
 import "./style.css";
 import { Explorer } from "./explorer.js";
+import { EvaluationDashboard } from "./evaluation.js";
+import "./evaluation.css";
 import "./explorer.css";
 
 const SAMPLE_QUERY = "Where do we normalize inputs before forecasting?";
@@ -49,9 +51,10 @@ function App() {
   const [model, setModel] = useState("");
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repoId, setRepoId] = useState("");
-  const [path, setPath] = useState("sample_python_repo");
+  const [sources, setSources] = useState<Record<ImportSourceType, string>>({
+    local: "sample_python_repo", local_file: "", public_git: "",
+  });
   const [sourceType, setSourceType] = useState<ImportSourceType>("local");
-  const [gitUrl, setGitUrl] = useState("");
   const [query, setQuery] = useState(SAMPLE_QUERY);
   const [searchMode, setSearchMode] = useState<AvailableSearchMode>("dense");
   useEffect(() => {
@@ -124,7 +127,7 @@ function App() {
     setJobDiagnostics(undefined);
     setJobDetailsError("");
     try {
-      const imported = await api.import((sourceType === "local" ? path : gitUrl).trim(), sourceType);
+      const imported = await api.import(sources[sourceType].trim(), sourceType);
       control.signal.throwIfAborted();
       setJob({ ...imported, status: "QUEUED", progress: 0, error: null });
       await trackJob(imported.job_id, control.signal);
@@ -195,15 +198,18 @@ function App() {
         </div>
         {model && <p className="mode">{model === "offline-feature-hash" ? "Offline demo encoder" : model}</p>}
       </header>
+      <EvaluationDashboard key={repoId + ":" + detailsVersion} demo={demo}
+        scope={repoId && detailsVersion ? {repo_id:repoId,index_version:detailsVersion} : undefined} />
       <div className="layout">
         <aside className="panel">
           <h2>Repository</h2>
           {demo ? <form onSubmit={importRepository}>
             <p>Forecast lab · Local Python sample</p>
             <button disabled={importing || searching}>Index sample</button>
-          </form> : <RepositoryImportForm sourceType={sourceType} source={sourceType === "local" ? path : gitUrl}
-            disabled={importing || searching} onType={setSourceType}
-            onSource={sourceType === "local" ? setPath : setGitUrl} onSubmit={importRepository} />}
+          </form> : <RepositoryImportForm sourceType={sourceType} source={sources[sourceType]}
+            disabled={importing || searching} onType={type => { setError(""); setSourceType(type); }}
+            onSource={value => { setError(""); setSources(prev => ({ ...prev, [sourceType]: value })); }}
+            onSubmit={importRepository} />}
           <div className="job" role="status">
             {importing && !job && "Starting import…"}
             {job && <><span>Indexing: {job.status.toLowerCase()}</span>
@@ -219,7 +225,7 @@ function App() {
           <label htmlFor="repo">Search repository</label>
           <select id="repo" value={repoId} disabled={searching || !active.length}
             onChange={(event) => { setRepoId(event.target.value); clearResults(); }}>
-            <option value="">Select an indexed folder</option>
+            <option value="">Select an index</option>
             {active.map((repo) => <option key={repo.repo_id} value={repo.repo_id}>{repo.source}</option>)}
           </select>
           <button type="button" className="secondary refresh" disabled={importing || searching || loadingRepositories}
@@ -257,6 +263,8 @@ function App() {
           {response && <div className="results" aria-live="polite">
             <h2>{response.results.length ? `${response.results.length} results` : "No results"}</h2>
             <p>{modeLabel(resultMode ?? "dense")} · {response.latency_ms.toFixed(1)} ms · {response.query}</p>
+            {response.route && <p className="caption">Auto selected <strong>{modeLabel(response.route.mode)}</strong>. {response.route.reason}</p>}
+            {response.intent && <QueryIntentSummary intent={response.intent} automatic={!!response.route} />}
             {!response.results.length && <p>Try a function name, a filename, different wording, or another search mode.</p>}
             {response.session && <p>{response.profile ? "Learned ranker #"+response.profile : "Baseline order"} · Votes refine this search immediately.</p>}
             {response.ranking && <p>{response.ranking.method} · {response.ranking.device} · {response.ranking.elapsed_ms.toFixed(1)} ms {response.ranking.fallback}</p>}
@@ -268,7 +276,9 @@ function App() {
               }} />
           </div>}
           {preview && <SourcePreview {...preview} onClose={closeSource} />}
-          <ExplanationPanel repoId={repoId} indexVersion={detailsVersion} question={query} mode={searchMode} />
+          {searchMode === "auto" ? response?.route &&
+            <ExplanationPanel repoId={repoId} indexVersion={detailsVersion} question={query} mode={response.route.mode} />
+            : <ExplanationPanel repoId={repoId} indexVersion={detailsVersion} question={query} mode={searchMode} />}
         </section>
       </div>
     </main>

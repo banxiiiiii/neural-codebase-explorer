@@ -40,6 +40,29 @@ Use the same frontend command. Offline mode uses deterministic token hashing and
 8. For a ready model, click **Activate**, then **Use activated ranker when available** and search again. Try “In prepare_features, which helper can standardize observations before forecasting?” Confirm the displayed profile ID. The comparison columns remain fixed baselines. Return to **Models** to roll back or restore the baseline.
 9. Stop the demo backend before resetting. Start it again with `--fresh` alongside `--demo`. Refresh the frontend. This allocates an empty marked directory under `.local/demo-runs`. Prior demo runs remain on disk. No normal index or model is deleted. To return to regular use, start both services without `--demo` and use port 5173.
 
+## Stage B experiments
+
+Use the offline training demonstration above. After indexing the sample and
+searching for “Where do we normalize inputs before forecasting?”, select
+`normalize_inputs`, open **Experiments** and use the method selector.
+
+1. Run **GraphSAGE**. Compare link preference on the held-out pairs and
+   inspect the links for each suggestion. A learned neighbor may have no
+   direct static relationship.
+2. Choose **Change impact** and trace a signature change. The dictionary
+   reference points to `prepare_features`. Open a step to review the source.
+3. Run **Query expansion** with the three-term default. The offline check
+   selected `normalize_inputs`, `features` and `prepare`. Compare both lists.
+4. In **Models**, replay simulated feedback. Search for “Where are features
+   centered?” and select **Experiments → Embedding adapter → Train and compare**.
+   A fresh demo replay supplies 24 training and six validation groups.
+   The preview is temporary. Rerun after changing your votes.
+
+The automated offline check measured 4/6 original versus 3/6 learned graph
+comparisons, and 4/6 original versus 6/6 adapted vote preferences. The two
+tasks use different pairs. These small simulated results cannot establish
+general retrieval quality. Cached Jina and user repositories can differ.
+
 ## Device and optional reranker
 
 The application retains the original embedding recipe across compatible CPU and CUDA execution. **Models** shows the actual device after inference and PyTorch memory when available. `NCE_DEVICE=auto` selects CUDA when usable. A CUDA failure retries the operation on CPU. `--cached-ml` first tests the optional local runtime in a separate process. If import or a small GPU allocation fails or times out, the launcher retains the base Python environment. On this machine Windows Application Control blocked `c10.dll` (WinError 4551), and the demo automatically used CPU Jina. Set `$env:NCE_DEVICE="cpu"` to skip the probe.

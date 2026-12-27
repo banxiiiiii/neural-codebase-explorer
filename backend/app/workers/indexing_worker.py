@@ -14,6 +14,7 @@ from app.ingestion.file_scanner import (
     ScanResult,
     SourceScanner,
     resolve_repository,
+    scan_python_file,
     scan_python_report,
 )
 from app.ingestion.git_manager import GithubImporter, GitImporter
@@ -98,9 +99,12 @@ class IndexingWorker:
             display_name = captured_source.rsplit("/", 1)[-1]
             target = captured_source
         else:
-            target = resolve_repository(self.workspace, source)
+            single_file = source_type == "local_file"
+            target = resolve_repository(self.workspace, source, single_file=single_file)
             captured_source = target.relative_to(self.workspace).as_posix()
             identity = (str(self.workspace), captured_source)
+            if single_file:
+                identity = ("local_file", *identity)
             display_name = target.name
         repo_id = stable_hash(*identity)
         with self._state_lock:
@@ -140,9 +144,10 @@ class IndexingWorker:
             self._jobs[job_id] = job
 
     def _capture(self, source: Path | str, source_type: str, job_id: str):
-        if source_type == "local":
+        if source_type in {"local", "local_file"}:
             self._update(job_id, JobStatus.SCANNING, 0.1)
-            return self._scanner(self.workspace, source), None
+            scanner = scan_python_file if source_type == "local_file" else self._scanner
+            return scanner(self.workspace, source), None
         self._update(job_id, JobStatus.CLONING, 0.05)
         with self._git_importer.prepare(self.workspace, str(source)) as checkout:
             self._update(job_id, JobStatus.SCANNING, 0.2)

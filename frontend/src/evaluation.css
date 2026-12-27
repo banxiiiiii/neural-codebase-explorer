@@ -1,0 +1,34 @@
+.evaluation { margin: 1rem 0; font-size: .9rem; }
+.evaluation .panel { margin-top: .6rem; }
+.eval-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.eval-head :is(h2,h3) { margin: 0 auto 0 0; }
+.eval-head label { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.eval-head select { min-height: 2rem; padding: .25rem; width: auto; }
+.eval-notice, .review-prompt { padding: .7rem; background: #302d20; border-left: 3px solid #e3bd6c; color: #ffdf9e; }
+.eval-scroll { overflow: auto; margin: .9rem 0 1.5rem; }
+.evaluation table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.evaluation th, .evaluation td { padding: .55rem; text-align: right; border-bottom: 1px solid #35463b; }
+.evaluation caption, .evaluation th:first-child { text-align: left; }
+.evaluation caption { color: #bdcec2; margin-bottom: .4rem; }
+.evaluation .correct { color: #bdffd4; background: #254632; font-weight: 700; }
+.evaluation .miss { background: #473727; color: #ffdaa1; }
+.eval-bar, .factor {
+  display: grid; align-items: center; gap: .6rem;
+  grid-template-columns: 6rem minmax(0,1fr) 4.3rem 5rem;
+  font-variant-numeric: tabular-nums; margin: .45rem 0;
+}
+.eval-bar :is(b,span:last-child), .factor b { text-align: right; }
+.eval-bar span:nth-child(2), .factor span:nth-child(2) { background: #0e1812; border-radius: 4px; }
+.eval-bar i, .factor i { display:block; height: .7rem; background: #8bce9e; border-radius: 4px; }
+.factor { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr) 5rem; }
+.factor i.negative { background: #f2a381; }
+.rank-details, .review-prompt { margin: .55rem 0; font-size: .83rem; }
+.rank-details { color: #bdcec2; padding: 0 .75rem .25rem; margin-top: 0; }
+.rank-details summary { color: #a5dab6; cursor: pointer; }
+.rank-details summary span { color: #bdcec2; }
+.review-prompt { display:flex; gap: .7rem; align-items:center; justify-content:space-between; }
+@media (max-width: 480px) {
+  .eval-bar { grid-template-columns: minmax(0,1fr) 4rem 4.4rem; font-size:.8rem; }
+  .eval-bar span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .review-prompt { flex-wrap: wrap; }
+}

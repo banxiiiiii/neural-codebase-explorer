@@ -3,10 +3,21 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+LocalSource = Literal["local", "local_file"]
+ImportSource = LocalSource | Literal["public_git"]
+
+
+class PickerRequest(BaseModel, extra="forbid"):
+    source_type: LocalSource
+
+
+class PickerResponse(BaseModel):
+    source: str | None
+
 
 class Repository(BaseModel, frozen=True):
     repo_id: str
-    source_type: Literal["local", "public_git"]
+    source_type: ImportSource
     display_name: str
     source: str
     active_index_version: str | None = None
@@ -33,7 +44,7 @@ class IndexJob(BaseModel, frozen=True):
 
 
 class RepositoryImport(BaseModel, extra="forbid"):
-    source_type: Literal["local", "public_git"] = "local"
+    source_type: ImportSource = "local"
     source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4096)]
 
 

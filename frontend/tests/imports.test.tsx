@@ -15,18 +15,26 @@ const hit: SearchResult = {
   file_path: "src/forecast #1.py", start_line: 2, end_line: 4, code: "def predict(): pass", score: 1,
 };
 
-test("import form selects the correct local or public GitHub control", () => {
+test("folder and file pickers are separate from indexing and public GitHub imports", () => {
   const callbacks = { onType: () => {}, onSource: () => {}, onSubmit: () => {} };
   const local = renderToStaticMarkup(<RepositoryImportForm {...callbacks}
     sourceType="local" source="sample_python_repo" disabled={false} />);
-  assert.match(local, /Folder in the allowed workspace/);
+  assert.match(local, /aria-label="Import from"/);
+  assert.match(local, /type="button" aria-pressed="true"[^>]*>.*Folder<\/button>/);
+  assert.match(local, /type="button">Choose folder…/);
+  assert.match(local, /value="sample_python_repo"/);
   assert.match(local, /Index folder/);
-  assert.match(local, /value="local" selected/);
+  const file = renderToStaticMarkup(<RepositoryImportForm {...callbacks}
+    sourceType="local_file" source="" disabled={false} />);
+  assert.match(file, /type="button">Choose Python file…/);
+  assert.match(file, /<button disabled="">Index file/);
+  assert.doesNotMatch(file, /Choose folder/);
   const remote = renderToStaticMarkup(<RepositoryImportForm {...callbacks}
     sourceType="public_git" source="https://github.com/team/fixture" disabled={true} />);
   assert.match(remote, /Public GitHub HTTPS URL/);
   assert.match(remote, /type="url"/);
   assert.match(remote, /default branch/);
+  assert.doesNotMatch(remote, /Choose folder|Choose Python file/);
   assert.match(remote, /<button disabled="">Import repository/);
 });
 

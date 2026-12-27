@@ -1,6 +1,18 @@
+# Local credentials, tool state and shared checkout metadata
+/.git-local/
+/.agents/
+/.codex/
+.aws/
+.ssh/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Development environments and build output
 .venv/
 .venv-*/
 __pycache__/
@@ -12,9 +24,19 @@ node_modules/
 dist/
 .test-build/
 *.tsbuildinfo
-*.sqlite*
-*.db
-*.safetensors
-*.pt
+backend/build/
+
+# Runtime data, temporary imports and pretrained weights
 .local/
 .nce-git-*/
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.gguf
+pytorch_model*.bin

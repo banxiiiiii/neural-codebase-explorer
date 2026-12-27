@@ -330,6 +330,7 @@ Trace next-run calculation through weekday selection, at-time movement, and UTC-
 Review status: **draft**
 
 - Grade 3: [Job._schedule_next_run](https://github.com/dbader/schedule/blob/82a43db1b938d8fdf60103bd41f329e06c8d3651/schedule/__init__.py#L700-L748) — Orchestrates interval, weekday, at-time and timezone calculations.
+- Grade 2: [_move_to_next_weekday](https://github.com/dbader/schedule/blob/82a43db1b938d8fdf60103bd41f329e06c8d3651/schedule/__init__.py#L916-L928) — Implements the weekday-selection step called by Job._schedule_next_run.
 - Grade 2: [Job._move_to_at_time](https://github.com/dbader/schedule/blob/82a43db1b938d8fdf60103bd41f329e06c8d3651/schedule/__init__.py#L750-L771) — Applies configured time components before offset correction.
 - Grade 2: [Job._correct_utc_offset](https://github.com/dbader/schedule/blob/82a43db1b938d8fdf60103bd41f329e06c8d3651/schedule/__init__.py#L773-L817) — Corrects the resulting timezone offset.
 

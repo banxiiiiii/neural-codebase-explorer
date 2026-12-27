@@ -1,6 +1,6 @@
 import os
 import stat
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from app.ingestion.diagnostics import ScanCollector
@@ -29,20 +29,31 @@ __all__ = [
     "EXCLUDED", "GENERATED_SUFFIXES", "MAX_DEPTH", "MAX_ENTRIES", "MAX_FILE_BYTES",
     "MAX_FILES", "MAX_SOURCE_BYTES", "SENSITIVE", "ImportProblem", "ScanResult", "SourceScanner",
     "decode_python", "file_exclusion", "resolve_repository", "scan_python", "scan_python_report",
+    "scan_python_file",
 ]
 
 
-def resolve_repository(workspace: Path, source: str) -> Path:
+def resolve_repository(workspace: Path, source: str, *, single_file: bool = False) -> Path:
     try:
         requested = workspace / source
         relative = requested.relative_to(workspace)
         if any(part == ".." or _excluded(part) for part in relative.parts):
             raise ValueError
+        if single_file and (not relative.parts or len(relative.parts) > MAX_DEPTH
+                            or file_exclusion(requested.name)):
+            raise ValueError
+        if os.name == "nt":
+            from app.ingestion.windows_handles import safe_component
+
+            if not all(map(safe_component, relative.parts)):
+                raise ValueError
         resolved = requested.resolve(strict=True)
-        if resolved != requested or not resolved.is_dir():
+        if resolved != requested or not (resolved.is_file() if single_file else resolved.is_dir()):
             raise ValueError
         return resolved
     except (ValueError, OSError, RuntimeError) as exc:
+        if single_file:
+            raise ImportProblem("Choose an allowed .py file inside the configured workspace.") from exc
         raise ImportProblem("Choose a local directory inside the configured workspace.") from exc
 
 
@@ -65,6 +76,34 @@ def _read_python(directory: int, name: str) -> tuple[str | None, ScanCode | None
             return None, "oversized_file"
         data = file.read(MAX_FILE_BYTES + 1)
     return decode_python(data, max_bytes=MAX_FILE_BYTES)
+
+
+def scan_python_file(workspace: Path, target: Path) -> ScanResult:
+    """Open just the selected file through anchored handles, even after a queued wait."""
+    path = resolve_repository(workspace, str(target), single_file=True)
+    parts = path.relative_to(workspace).parts
+    try:
+        if os.name == "nt":
+            from app.ingestion.windows_scanner import read_windows_file
+
+            code, reason = read_windows_file(workspace, parts, MAX_FILE_BYTES)
+        elif os.name == "posix":
+            with ExitStack() as stack:
+                directory = stack.enter_context(_directory(workspace))
+                for part in parts[:-1]:
+                    directory = stack.enter_context(_directory(part, directory))
+                code, reason = _read_python(directory, path.name)
+        else:
+            raise OSError
+    except OSError as exc:
+        raise ImportProblem("Cannot read this file. Check the workspace and permissions.") from exc
+    collector = ScanCollector()
+    if code is None:
+        collector.add(reason or "read_error", path.name)
+        raise ImportProblem("Choose a UTF-8 Python file up to 128 KiB without binary data.",
+                            report=collector.report({}, complete=False))
+    files = {path.name: code}
+    return ScanResult(files, collector.report(files, complete=True))
 
 
 def scan_python(workspace: Path, repository: Path) -> dict[str, str]:

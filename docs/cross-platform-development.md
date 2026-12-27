@@ -55,13 +55,55 @@ directory still belongs to one configured workspace and one server process.
 You can select an existing environment explicitly, for example on this checkout:
 
 ```powershell
-# Windows: reuse the environment used for current verification
-.local/phase1-backend/Scripts/python.exe dev.py --env .local/phase1-backend backend
+python dev.py --env .local/phase1-backend doctor
+python dev.py --env .local/phase1-backend check
+python dev.py --env .local/phase1-backend backend
 ```
 
 The helper does not activate an environment in your shell; it invokes its native
-Python directly. `doctor` reports the selected paths, installed Node version,
-and missing setup prerequisites without changing files or downloading anything.
+Python directly. `doctor` reports the launcher and backend Python versions
+separately. It starts the selected interpreter in isolated mode and imports
+core runtime and test packages, including the Qdrant client. It also checks
+the Node version, npm path and local Vite and TypeScript manifests. A failed
+check returns exit code 1. The probe starts no server and downloads no models.
+Use `check` to verify the full application and production build.
+
+On Windows, error 4551 means Application Control blocked the interpreter or a
+native dependency. Use an approved environment on that machine. On the delivery
+host, a fresh Python 3.13 installation passed with the permitted `grpcio==1.85.4`
+wheel after the policy blocked `grpcio==1.86.1`. If your administrator permits the
+same wheel, run these commands from the project root in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force .local | Out-Null
+Set-Content .local/grpc-approved.txt 'grpcio==1.85.4'
+$env:PIP_CONSTRAINT = (Resolve-Path .local/grpc-approved.txt).Path
+python dev.py --env .venv-windows-validated setup
+Remove-Item Env:PIP_CONSTRAINT
+python dev.py --env .venv-windows-validated doctor
+python dev.py --env .venv-windows-validated check
+```
+
+Use the default `setup` on hosts where the installed dependencies load successfully.
+
+## Version control in a shared checkout
+
+For a normal clone, run `git status --short --branch` at the project root.
+On a shared disk with the existing Git history in `.git-local/` and an empty
+`.git/`, specify both paths so Git uses the current working directory even
+if the metadata records a path from another OS.
+
+```sh
+git --git-dir=.git-local --work-tree=. status --short --branch
+git --git-dir=.git-local --work-tree=. diff --check
+git --git-dir=.git-local --work-tree=. ls-files --cached --ignored --exclude-per-directory=.gitignore
+```
+
+The last command should produce no output. CI checks the same condition in a
+normal clone, including files added by force. Keep downloaded weights, benchmark
+workspaces and local data in `.local/`. Review staged changes for secrets and
+custom data paths before committing. Ignore rules cover known names and paths
+only. Keep the sample settings, small fixtures and packaged ML JSON in Git.
 
 ## Editing and previewing on multiple operating systems
 

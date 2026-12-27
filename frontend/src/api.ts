@@ -1,6 +1,6 @@
 export interface Repository {
   repo_id: string;
-  source_type: "local" | "public_git";
+  source_type: ImportSourceType;
   display_name: string;
   source: string;
   /** Durable index; changed encoder settings require reindexing for dense/hybrid. */
@@ -19,13 +19,13 @@ export interface IndexJob {
 }
 
 export type SearchMode = "lexical" | "dense" | "hybrid";
-export type AvailableSearchMode = SearchMode;
+export type AvailableSearchMode = SearchMode | "auto";
 
 export interface SearchRequest {
   repo_id: string;
   query: string;
   /** Dense is the default; lexical is BM25; hybrid fuses their chunk ranks with RRF. */
-  mode?: SearchMode;
+  mode?: AvailableSearchMode;
   top_k?: number;
   rerank?: boolean;
   feedback?: boolean; adaptive?: boolean;
@@ -53,7 +53,36 @@ export interface Ranking {
   original_ranks: Record<string, number>; original_scores: Record<string, number>; elapsed_ms: number;
 }
 
+export type QueryIntent = "exact_symbol" | "semantic" | "test_discovery" | "class_discovery" | "similarity";
+export type IntentPrediction = { label: QueryIntent; score: number } | { label: "uncertain" };
+export type Confidence = {
+  state: "collecting" | "inconclusive" | "ready" | "unavailable";
+  groups: number; train: number; validation: number; simulated: boolean;
+  brier?: number; baseline?: number; estimates: Record<string, number>;
+};
+export type Suggestion = {symbol_id: string; reason: "uncertainty" | "disagreement" | "margin"};
+export type Rationale = {
+  method: SearchMode | "neural" | "adaptive"; total:number; original_rank?:number;
+  contributions:{name:string;value:number}[];
+};
+export type RetrievalMetrics = {
+  queries:number; recall_at_5:number; mrr_at_10:number; ndcg_at_10:number;
+  latency_p50_ms:number; latency_p95_ms:number;
+};
+export type Report = {
+  status:"PROVISIONAL_DRAFT_LABELS"; run:string; encoder:string;
+  retrieval:Record<"all"|"dev"|"test",Record<SearchMode,RetrievalMetrics>>;
+  intent:{labels:string[]; matrix:number[][]; count:number; accuracy:number; coverage:number;
+    macro_f1:number; metrics:{precision:number; recall:number; f1:number}[]};
+  runtime:{cpu_seconds:number;rss_mib:number|null;cuda:ModelStatus["cuda"]};
+};
+
 export interface SearchResponse {
+  rationales?: Record<string,Rationale>;
+  suggestion?: Suggestion;
+  confidence?: Confidence;
+  route?: {mode: SearchMode; reason: string};
+  intent?: IntentPrediction;
   ranking?: Ranking;
   session?: string; profile?: number;
   repo_id: string;
@@ -77,7 +106,8 @@ export interface SourceFile {
   code: string;
 }
 
-export type ImportSourceType = "local" | "public_git";
+export type LocalSourceType = "local" | "local_file";
+export type ImportSourceType = LocalSourceType | "public_git";
 
 interface ImportResponse {
   repo_id: string;
@@ -147,17 +177,50 @@ function post<T>(path: string, body: object): Promise<T> {
 }
 
 export type Neighbors = Scope & { results: SearchResult[] };
+type ScoredSymbol = {source: SourceRef; score: number};
+export type GraphLink = ScoredSymbol & {relations: string[]; via: SourceRef | null};
+export type Clone = ScoredSymbol & {syntax: number; operations: number; cosine: number};
+export type Anomaly = ScoredSymbol & {differences: {metric:string; value:number; median:number}[]};
+export type GraphResponse = Scope & {results: GraphLink[]};
+export type LearnedGraph = Scope & {
+  metrics: {edges: number; pairs: number; validation: number; baseline:number|null; learned:number|null};
+  results: {source:SourceRef; cosine:number; baseline:number; relations:string[]}[];
+};
+export type ChangeType = "signature" | "behavior";
+export type Impact = Scope & {
+  count:number; results:{score:number; path:{relation:string;source:SourceRef}[]}[];
+};
+export type Trial = Scope & {baseline:SearchResult[];results:SearchResult[]};
+export type Expansion = Trial & {terms:string[]; dense_seeds:number};
+export type AdapterTrial = Trial & {
+  training:number; validation:number; simulated:boolean; rank:number;
+  state:"collecting"|"improved"|"inconclusive"; before:number|null; after:number|null;
+};
+export type CloneResponse = Scope & {eligible: boolean; results: Clone[]};
+export type AnomalyResponse = Scope & {count:number; minimum:number; results: Anomaly[]};
 export type Column = SearchMode | "neural";
 export type Comparison = Scope & {
   columns: Partial<Record<Column, SearchResult[]>>;
   timings: Record<string,number>; unavailable: Partial<Record<Column,string>>;
 };
-export type Votes = {order:string[]; votes:Record<string,number>};
+export type Votes = {order:string[]; votes:Record<string,number>; suggestion?: Suggestion | null};
 export type Evaluation = {ndcg:number; agreement:number; ms:number; per_query:number[]};
 export type TrainingRun = {id:number; state:string; groups:number; parent:number|null; created:string;
   metrics:null|{train:number;validation:number;eligible:boolean;current:Evaluation;candidate:Evaluation}};
 export type Profiles = {active:number|null; groups:number; votes:number; runs:TrainingRun[]};
 export const api = {
+  learnedGraph: (owner:Scope,symbol_id:string) =>
+    post<LearnedGraph>("/graph/learned",{...scope(owner),symbol_id}),
+  impact: (owner:Scope,symbol_id:string,change:ChangeType) =>
+    post<Impact>("/impact",{...scope(owner),symbol_id,change}),
+  expand: (data:SearchResponse,max_terms:number) =>
+    post<Expansion>("/expand",{...scope(data),query:data.query,max_terms}),
+  adapter: (data:SearchResponse) =>
+    post<AdapterTrial>("/adapter",{...scope(data),query:data.query}),
+  evaluation: () => request<Report>("/evaluation"),
+  graph: (owner:Scope, symbol_id:string) => post<GraphResponse>("/graph",{...scope(owner),symbol_id}),
+  clones: (owner:Scope, symbol_id:string) => post<CloneResponse>("/clones",{...scope(owner),symbol_id}),
+  anomalies: (owner:Scope) => post<AnomalyResponse>("/anomalies",scope(owner)),
   replay: (data:Scope) => post<{simulated:boolean; submitted:number; total:number}>("/demo/replay",scope(data)),
   vote: (data:SearchResponse,symbol_id:string,label:number)=>post<Votes>("/feedback",
     {...scope(data),session:data.session,symbol_id,label}),
@@ -175,6 +238,11 @@ export const api = {
   ask: (body: AskRequest) => post<AskResponse>("/ask", body),
   health: () => request<{ status: string; embedding_model: string }>("/health"),
   repositories: () => request<Repository[]>("/repos"),
+  pick: (sourceType: LocalSourceType) => request<{ source: string | null }>("/imports/pick", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-NCE-Picker": "1" },
+    body: JSON.stringify({ source_type: sourceType }),
+  }),
   import: (source: string, sourceType: ImportSourceType = "local") =>
     post<ImportResponse>("/repos", { source_type: sourceType, source }),
   job: (id: string, signal?: AbortSignal) => request<IndexJob>(`/jobs/${encodeURIComponent(id)}`, { signal }),

@@ -15,6 +15,22 @@ from app.ingestion.source_policy import (
 from app.ingestion.windows_handles import DIRECTORY, HIDDEN, REPARSE, WindowsHandles, safe_component
 
 
+def read_windows_file(workspace: Path, parts: tuple[str, ...], limit: int):
+    api = WindowsHandles()
+    with ExitStack() as stack:
+        handle = stack.enter_context(api.root(workspace))
+        for index, name in enumerate(parts):
+            handle = stack.enter_context(api.child(handle, name))
+            info = api.info(handle)
+            if not info.disk or info.attributes & (REPARSE | HIDDEN):
+                raise OSError("Invalid selection")
+            if bool(info.attributes & DIRECTORY) != (index < len(parts) - 1):
+                raise OSError("Unexpected entry type")
+        if info.size > limit:
+            return None, "oversized_file"
+        return decode_python(api.read(handle, limit + 1), max_bytes=limit)
+
+
 def scan_windows(
     workspace: Path, repository: Path, limits: ScanLimits, *, handles=None
 ) -> ScanResult:

@@ -51,7 +51,12 @@ def test_vote_train_approve_and_rollback(tmp_path):
                 )
 
             if i == 0:
-                assert vote(b, 1).json()["order"][0] == b["symbol_id"]
+                assert result["confidence"]["state"] == "collecting"
+                suggested = result["suggestion"]["symbol_id"]
+                assert suggested in {r["symbol_id"] for r in result["results"]}
+                voted = vote(b, 1).json()
+                assert voted["order"][0] == b["symbol_id"]
+                assert voted["suggestion"]["symbol_id"] != b["symbol_id"]
                 assert vote(b, 0).json()["order"][0] == a["symbol_id"]
                 assert vote({"symbol_id": "foreign"}, 1).status_code == 409
             vote(b, 1)
@@ -64,12 +69,37 @@ def test_vote_train_approve_and_rollback(tmp_path):
                 break
             sleep(0.02)
         assert status["votes"] == 60 and status["groups"] == 30 and status["active"] is None
+        pilot = hybrid("fresh question")
+        confidence = pilot["confidence"]
+        assert confidence["state"] == "ready"
+        assert (
+            confidence["groups"] == 30
+            and confidence["train"] == 24
+            and confidence["validation"] == 6
+        )
+        assert confidence["brier"] < confidence["baseline"]
+        assert pilot["suggestion"]["reason"] == "uncertainty"
+        assert pilot["suggestion"]["symbol_id"] == min(
+            confidence["estimates"], key=lambda k: abs(confidence["estimates"][k] - 0.5)
+        )
+        assert hybrid("normalize inputs sample 1")["confidence"]["groups"] == 29
+        assert client.get("/api/rankers", params=scope).json()["votes"] == 60
         run = status["runs"][0]
         assert run["state"] == "ready"
         body = dict(**scope, action="activate", expected=None, target=run["id"])
         assert client.post("/api/rankers", json=body).json()["active"] == run["id"]
         assert client.post("/api/rankers", json=body).status_code == 409
-        assert hybrid("normalize inputs sample 1", True)["profile"] == run["id"]
+        learned = hybrid("normalize inputs sample 1", True)
+        assert learned["profile"] == run["id"]
+        scores = []
+        for hit in learned["results"]:
+            info = learned["rationales"][hit["chunk_id"]]
+            assert info["method"] == "adaptive"
+            assert sum(part["value"] for part in info["contributions"]) == pytest.approx(
+                info["total"]
+            )
+            scores.append(info["total"])
+        assert scores == sorted(scores, reverse=True)
         assert "profile" not in hybrid("normalize inputs sample 1")
     with start() as client:
         assert client.get("/api/rankers", params=scope).json()["active"] == run["id"]

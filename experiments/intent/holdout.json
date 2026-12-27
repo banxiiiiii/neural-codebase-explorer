@@ -1,0 +1,35 @@
+{
+  "exact_symbol": [
+    "refresh_token", "Canvas.resize()", "test_order_events", "lib/clock.py", "CursorState",
+    "decode", "locate next_record", "where is fetch_page defined",
+    "go to the definition of emit_event", "show me Ledger.close"
+  ],
+  "semantic": [
+    "how do we compute the median", "which function checks a password",
+    "where do we trim values before upload", "what happens when a socket times out",
+    "explain the scheduling algorithm", "find the code that generates a receipt",
+    "how does merge_events handle conflicts", "strip trailing whitespace",
+    "where are timestamps converted", "how does the test runner work"
+  ],
+  "test_discovery": [
+    "what tests exercise the billing module", "where is export_csv tested",
+    "unit tests for new accounts", "show me the test that checks refunds",
+    "which pytest cases cover queue overflow", "does this feature have coverage",
+    "where do we test date formatting", "tests for the Reader class",
+    "which assertions verify invoice totals", "find regression tests"
+  ],
+  "class_discovery": [
+    "which class manages the audio buffer", "classes implementing a transport",
+    "list subclasses of PathFilter", "find a class that represents an invoice",
+    "what class contains the draw method", "base class for PageView",
+    "find classes in storage.py", "who inherits from Session",
+    "where is class RouteTable declared", "which class handles test scheduling"
+  ],
+  "similarity": [
+    "methods similar to draw_path", "is there code like this elsewhere",
+    "find an equivalent implementation of render_chart", "clones of the export routine",
+    "show other functions with the same behavior", "duplicate copies of this snippet",
+    "which methods resemble this parser", "find similar tests for uploading images",
+    "find code that does the same thing as stream_events", "look for duplicates of the merger"
+  ]
+}

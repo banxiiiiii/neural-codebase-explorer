@@ -33,7 +33,8 @@ export function CodeLines({ code, firstLine = 1, highlight }: {
   );
 }
 
-export function ResultCard({ result, onOpen, repository, rank, original }: {
+export function ResultCard({ result, onOpen, repository, rank, original, children }: {
+  children?: React.ReactNode;
   rank?: number; original?: number;
   result: SearchResult;
   onOpen?: (result: SearchResult) => void;
@@ -55,6 +56,7 @@ export function ResultCard({ result, onOpen, repository, rank, original }: {
           </button>
         )}
       </header>
+      {children}
       <CodeLines code={result.code} firstLine={result.start_line} />
     </article>
   );

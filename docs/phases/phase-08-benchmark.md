@@ -7,7 +7,13 @@ judgment review is deferred until the system is built and integrated, by explici
 user request. This review does not block subsequent development phases. This is not a verified
 human-labeled final benchmark.
 
-**2026-12-19 review preparation** — The [Windows walkthrough](../../experiments/README.md#first-review-on-windows-11)
+**2026-12-27 delivery update** — Phase 11 used automated source verification and a
+Codex evidence pass instead of requiring user review. One supporting judgment
+was added to the working dataset and the saved predictions were rescored.
+See the [audit and comparison](../../experiments/README.md#phase-11-source-audit-and-rescore).
+The 60 query records remain drafts. This report preserves the original run.
+
+**2026-12-19 review preparation** — The [Windows walkthrough](../../experiments/README.md#review-walkthrough)
 explains how to check source evidence and record decisions. The working dataset
 still has 20 drafts per repository, 60 total. No human decisions have been
 recorded. Saved predictions and provisional scores are unchanged.

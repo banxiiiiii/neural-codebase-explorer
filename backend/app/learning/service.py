@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -6,11 +7,14 @@ from hashlib import sha256
 from threading import RLock
 from time import monotonic
 
-from app.learning.feedback import create_session
+from app.learning.active import suggest
+from app.learning.confidence import estimate
+from app.learning.feedback import create_session, query_digest
 from app.learning.store import LearningStore
 from app.learning.trainer import MIN_GROUPS, RETRAIN_AFTER, split, train
 from app.retrieval.comparison import compare
 from app.retrieval.service import IncompatibleIndex
+from app.schemas.insights import Confidence
 
 
 class Learning:
@@ -43,6 +47,13 @@ class Learning:
         if "hybrid" not in result.columns:
             raise RuntimeError("Embedding failed")
         session, pool = create_session(key, snapshot, request, result, profile, weights)
+        if session.features and (request.feedback or request.adaptive):
+            try:
+                with self.lock:
+                    groups = self.store.calibration_groups(session)
+                session.confidence = estimate(groups, session.features)
+            except (ValueError, sqlite3.Error, ArithmeticError):
+                session.confidence = Confidence(state="unavailable")
         with self.lock:
             self.sessions[session.token] = session
             while len(self.sessions) > 96:
@@ -67,7 +78,7 @@ class Learning:
                 else:
                     s.votes.pop(symbol, None)
                 self._schedule(key)
-            return dict(order=s.refine(), votes=s.votes.copy())
+            return dict(order=s.refine(), votes=s.votes.copy(), suggestion=suggest(s))
 
     def _schedule(self, key):
         latest = self.store.latest(key)
@@ -101,6 +112,29 @@ class Learning:
     def status(self, key):
         with self.lock:
             return self.store.status(key)
+
+    def adapter_examples(self, key, version, query):
+        """Copy only live, fully judged impressions. Do not reload private vectors from disk."""
+        excluded = query_digest(query)
+        with self.lock:
+            ordinals = self.store.split_ordinals(key)
+            now = monotonic()
+            rows = {}
+            for s in self.sessions.values():
+                if (
+                    s.key != key
+                    or s.version != version
+                    or s.query_id == excluded
+                    or now >= s.expires
+                    or set(s.votes.values()) != {1, -1}
+                    or not any(s.query)
+                ):
+                    continue
+                good = [s.vectors[k] for k, v in s.votes.items() if v == 1 and any(s.vectors[k])]
+                bad = [s.vectors[k] for k, v in s.votes.items() if v == -1 and any(s.vectors[k])]
+                if good and bad:
+                    rows[s.query_id] = (s.query, good, bad)
+            return sorted((ordinals[q], rows[q]) for q in rows if q in ordinals)
 
     def change(self, key, expected, target, rollback=False):
         with self.lock:

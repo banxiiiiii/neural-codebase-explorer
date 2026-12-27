@@ -1,6 +1,6 @@
 # Public GitHub imports
 
-Select **Public GitHub repository** under **Import from**, enter
+Select **GitHub** in the repository panel, enter
 `https://github.com/owner/repo`, and select **Import repository**. Imports use the
 current default-branch commit. Jobs progress through `CLONING`, `SCANNING`,
 `PARSING`, `EMBEDDING`, `INDEXING`, then `COMPLETED` or `FAILED`.

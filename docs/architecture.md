@@ -243,10 +243,10 @@ POSIX scanner. Captures are replayed from completed snapshots for pretrained ind
 The runner uses one saved Jina corpus for BM25/dense/hybrid and validates every hit
 against its captured source range. Artifacts retain corpus/model/policy fingerprints,
 runtime/hardware, predictions and warm timings. Metrics use symbol judgments with
-macro Recall@5, MRR@10, and graded nDCG@10. Draft judgments are rejected by default;
-explicit draft runs are prominently provisional. Human review of the 60-query set
-was deferred by the user, so no final benchmark-quality claim is made. No HTTP
-contracts or frontend types changed. See [benchmark procedure](../experiments/README.md).
+macro Recall@5, MRR@10, and graded nDCG@10. The evaluator requires explicit opt-in
+for draft judgments and marks the resulting scores provisional. Phase 11 checks
+exact evidence against the completed capture and rescores the saved predictions
+for the dashboard using the working dataset. [Benchmark procedure](../experiments/README.md)
 
 ## Explanation boundaries
 
@@ -297,14 +297,10 @@ focus to the opening control. `CodeLines` remains the common bounded scrolling v
 captured source and a separate native-production scanner variant on each OS. It also tests
 restart corruption and request/resource limits. Frontend session/polling tests run
 without a browser. The CI matrix discovers these tests on Ubuntu, Windows, and macOS,
-with explicit offline/disabled providers. Actual remote CI execution and browser
-acceptance remain recorded gates, not claims inferred from workflow configuration.
-
-Phase 4–10 and the 10A native Windows increment are implemented; live LLM verification/answer review, benchmark
-human review, Linux/macOS execution, and manual browser acceptance remain separately
-tracked. The next increment is final delivery/acceptance. Verify pretrained inference
-and measure CPU memory, indexing time, and latency before selecting the default
-semantic encoder.
+with explicit offline/disabled providers. Phase 11 verified the fixture lifecycle
+in headless Chrome on Windows. Remote CI execution, manual desktop acceptance and
+the optional live explanation model remain open. Linux and macOS are outside the
+agreed Windows 11 acceptance scope. [Phase 11 evidence](phases/phase-11-delivery.md)
 
 ## Search intelligence on Windows
 

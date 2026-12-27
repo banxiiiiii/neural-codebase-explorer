@@ -6,6 +6,7 @@ import pytest
 from test_git_import import SHA, URL, Transport
 
 from app.benchmark.artifacts import file_digest, load_queries, write_json
+from app.benchmark.audit import audit
 from app.benchmark.capture import capture_archive
 from app.benchmark.corpus import build_index
 from app.benchmark.evaluation import evaluate
@@ -133,6 +134,26 @@ def test_drafts_are_rejected_before_inference_or_output_creation(benchmark):
     with pytest.raises(ValueError, match="Human review is pending"):
         execute_run(corpus, workspace, index, queries, NoQueries(), root / "not-created")
     assert not (root / "not-created").exists()
+
+
+def test_source_audit_checks_ranges_and_keeps_draft_status(benchmark):
+    corpus, workspace, prepared, queries, root = benchmark
+    result = audit(corpus, workspace, prepared, queries, root / "audit")
+    assert result["review_counts"] == {"draft": 2}
+    assert result["queries"] == result["judgments"] == 2
+    assert result["verified_chunks"] >= 1
+    assert result["findings"] == [{
+        "query_id": queries[1].query_id,
+        "same_file_name_collisions": [],
+        "dev_target_overlap": [queries[0].relevant_symbols[0].symbol_id],
+    }]
+
+    target = queries[0].relevant_symbols[0]
+    stale_target = target.model_copy(update={"end_line": target.end_line + 1})
+    stale_query = queries[0].model_copy(update={"relevant_symbols": [stale_target]})
+    with pytest.raises(ValueError, match="stale relevance evidence"):
+        audit(corpus, workspace, prepared, [stale_query], root / "stale")
+    assert not (root / "stale").exists()
 
 
 def test_evaluator_rejects_tampering_source_mismatch_and_changed_queries(benchmark):

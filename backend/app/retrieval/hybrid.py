@@ -25,12 +25,14 @@ class HybridConfig:
 
 def hybrid_search(
     dense: DenseIndex, lexical: BM25Index, vector: list[float], query: str, top_k: int,
-    config: HybridConfig,
+    config: HybridConfig, *, trace=None,
 ) -> list[SearchResult]:
     if dense.chunks != lexical.chunks:
         raise ValueError("Hybrid rankers must use the same captured chunks")
     dense_hits = dense.candidates(vector, config.dense_candidates)
     lexical_hits = lexical.candidates(query, config.lexical_candidates)
+    if trace is not None:
+        trace.update(dense=dense_hits, lexical=lexical_hits)
     return reciprocal_rank_fusion(
         ([chunk for _, chunk in dense_hits], [chunk for _, chunk in lexical_hits]),
         top_k, rank_constant=config.rrf_k,

@@ -1,0 +1,53 @@
+{
+  "exact_symbol": [
+    "load_catalog", "Writer.flush", "sync.py", "parse()", "readHeader",
+    "DEFAULT_DELAY", "__iter__", "src/files.py", "render", "JobQueue",
+    "find load_rows", "open Session.reset", "lookup read_payload()",
+    "where is apply_rate defined", "locate the symbol list_pages",
+    "show me the definition of batch_size", "go to DataFeed",
+    "find the definition of export", "open the file routes.py", "symbol lookup for begin_task"
+  ],
+  "semantic": [
+    "how does the importer process a file", "where do we load the user preferences",
+    "how are empty rows handled", "where is the cache updated", "why is the batch rejected",
+    "how do we convert the data to a table", "which function splits messages",
+    "find the code that removes duplicates", "where are file names checked",
+    "what happens when the connection closes", "explain the retry logic",
+    "how does data validation work", "where do we filter rows before saving",
+    "code for sorting files", "process incoming requests", "convert a string to bytes",
+    "how is a cache key created", "what does read_rows do", "explain how read_config works",
+    "find the function that validates user input"
+  ],
+  "test_discovery": [
+    "where is this method tested", "how is batch loading tested", "tests for read_config",
+    "show unit tests for user registration", "find the test for retries",
+    "what tests cover invalid data", "show me the pytest cases", "which test covers parsing",
+    "find integration tests", "test cases for read_file", "where are tables tested",
+    "is this function covered by tests", "unit test for blank rows", "where is cache coverage",
+    "pytest fixtures for files", "which tests use this class", "where do we test the importer",
+    "show me test coverage for the client", "are the results tested",
+    "find tests that check connection errors"
+  ],
+  "class_discovery": [
+    "which class handles file parsing", "find the class for retries",
+    "show classes that implement the writer interface", "list all subclasses of Handler",
+    "which classes inherit from BaseFeed", "where is the serializer class",
+    "what class stores the settings", "find the base class for this client",
+    "classes for data validation", "locate the class definition for FileWriter",
+    "classes derived from Worker", "which class owns reset", "show subclasses of DataStore",
+    "what class defines read_task", "list the classes in this module",
+    "which class is responsible for rendering", "where is the cache class defined",
+    "find classes that handle errors", "base class of AsyncQueue", "show the class for this method"
+  ],
+  "similarity": [
+    "find functions similar to this one", "show code like read_data",
+    "are there duplicates of this logic", "find similar implementations",
+    "what else works like the importer", "find equivalent code for this method",
+    "functions that do the same thing", "similar code for parsing rows",
+    "look for duplicate functions", "other methods like read_task", "find clones of this function",
+    "show me a similar class", "other implementations of the same algorithm",
+    "where else do we do something similar", "code equivalent to FileWriter",
+    "which functions are like this one", "find duplicate code in files",
+    "methods with similar behavior", "find code clones", "show duplicates of parse_file"
+  ]
+}

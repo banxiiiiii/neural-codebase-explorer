@@ -22,6 +22,7 @@ export function useVotes(data: SearchResponse) {
     error,
     pending,
     votes: state?.votes ?? {},
+    suggestion: state ? state.suggestion : data.suggestion,
     results: state ? state.order.map((id) => byId.get(id)!).filter(Boolean) : data.results,
   };
 }

@@ -7,7 +7,12 @@ from contextlib import contextmanager
 
 import pytest
 
-from app.ingestion.file_scanner import ImportProblem, resolve_repository, scan_python_report
+from app.ingestion.file_scanner import (
+    ImportProblem,
+    resolve_repository,
+    scan_python_file,
+    scan_python_report,
+)
 from app.ingestion.source_policy import MAX_FILE_BYTES, ScanLimits
 from app.ingestion.windows_handles import DIRECTORY, REPARSE, WindowsHandles, safe_component
 from app.ingestion.windows_scanner import scan_windows
@@ -106,6 +111,8 @@ def test_junctions_are_never_followed_and_cannot_be_import_roots(tmp_path):
             resolve_repository(workspace, "alias")
         with pytest.raises(ImportProblem):
             scan_python_report(workspace, alias)
+        with pytest.raises(ImportProblem):
+            scan_python_file(workspace, link / "foreign.py")
     finally:
         remove_junction(link)
         remove_junction(alias)
@@ -188,6 +195,8 @@ def test_native_hidden_attribute_is_reported_and_read_permission_failure_is_boun
     try:
         result = scan_python_report(tmp_path, repo)
         assert result.files == {} and result.report.counts == {"hidden_entry": 1}
+        with pytest.raises(ImportProblem):
+            scan_python_file(tmp_path, path)
     finally:
         assert kernel.SetFileAttributesW(str(path), 0x80)
 

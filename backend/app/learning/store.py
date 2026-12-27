@@ -68,6 +68,14 @@ class LearningStore:
                         session.profile,
                     ),
                 )
+                # Fix a question's fold when its first pair is complete, before
+                # the lower-threshold embedding experiment can learn from it.
+                self.db.execute(
+                    """INSERT OR IGNORE INTO splits(scope, query_id, ordinal)
+                    SELECT ?,?,(SELECT coalesce(max(ordinal),-1)+1 FROM splits WHERE scope=?)
+                    WHERE EXISTS (SELECT 1 FROM votes WHERE session=? AND label=?)""",
+                    (session.key, session.query_id, session.key, session.token, -label),
+                )
 
     def count_groups(self, key):
         return self.db.execute(
@@ -90,9 +98,7 @@ class LearningStore:
             impressions[q, token].append((json.loads(features), label))
         eligible = {q: g for (q, _), g in impressions.items() if len({y for _, y in g}) == 2}
         with self.db:
-            order = dict(
-                self.db.execute("SELECT query_id,ordinal FROM splits WHERE scope=?", (key,))
-            )
+            order = self.split_ordinals(key)
             for q in eligible:
                 if q not in order:
                     order[q] = len(order)
@@ -103,6 +109,40 @@ class LearningStore:
         return self.db.execute(
             "SELECT n,state FROM runs WHERE scope=? ORDER BY id DESC LIMIT 1", (key,)
         ).fetchone()
+
+    def split_ordinals(self, key):
+        return dict(self.db.execute("SELECT query_id,ordinal FROM splits WHERE scope=?", (key,)))
+
+    def calibration_groups(self, session):
+        """One complete impression per other query, scoped to this snapshot and scorer."""
+        neural = next(iter(session.features.values()))[5]
+        rows = self.db.execute(
+            """
+            WITH complete AS (
+              SELECT query_id,session,max(rowid) AS newest
+              FROM votes WHERE scope=? AND version=? AND query_id<>?
+              AND json_extract(features,'$[5]')=?
+              GROUP BY query_id,session HAVING min(label)=-1 AND max(label)=1
+            ), ranked AS (
+              SELECT *, row_number() OVER (PARTITION BY query_id ORDER BY newest DESC) AS priority
+              FROM complete
+            ), recent AS (
+              SELECT query_id,session,newest AS last_vote FROM ranked
+              WHERE priority=1 ORDER BY newest DESC LIMIT 200
+            )
+            SELECT r.query_id,s.ordinal,json_extract(v.features,'$[7]'),v.label
+            FROM recent r JOIN votes v ON r.session=v.session AND r.query_id=v.query_id
+            LEFT JOIN splits s ON s.query_id=r.query_id AND s.scope=v.scope
+            WHERE v.scope=? AND v.version=? ORDER BY r.last_vote DESC,v.rowid
+            """,
+            (session.key, session.version, session.query_id, neural, session.key, session.version),
+        )
+        groups = defaultdict(list)
+        for query, ordinal, x, y in rows:
+            if not isinstance(x, (int, float)) or not 0 < x <= 1 or y not in (-1, 1):
+                raise ValueError("Invalid calibration sample")
+            groups[query, ordinal].append((x, int(y == 1)))
+        return [(ordinal, g) for (_, ordinal), g in groups.items()]
 
     def start(self, key, groups, parent):
         with self.db:

@@ -1,27 +1,38 @@
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from threading import Lock
 from time import perf_counter
 
 from fastapi import FastAPI, HTTPException, Query
 
 from app import demo
 from app.config import Settings
+from app.exploration import routes as exploration_routes
 from app.exploration.map import MapCache
 from app.exploration.neighbors import neighbors
 from app.ingestion.file_scanner import ImportProblem, SourceScanner, scan_python_report
 from app.ingestion.git_manager import GitImporter
 from app.learning import routes
+from app.learning.active import suggest
 from app.learning.service import Learning
+from app.ml.adapter import trial
 from app.ml.embedding_service import Embedder, make_embedder
+from app.ml.evaluation import report
+from app.ml.intent import classify
 from app.ml.reranker import QwenReranker, Reranker
+from app.ml.router import route
 from app.ml.runtime import accelerator_memory
+from app.native_picker import picker_router
 from app.rag.provider import AnswerProvider, ProviderUnavailable
 from app.rag.service import ExplanationBusy, ExplanationService, InvalidAnswer
 from app.request_limits import RequestBodyLimit
 from app.retrieval.comparison import compare
+from app.retrieval.expansion import expand
+from app.retrieval.rationale import explain
 from app.retrieval.service import IncompatibleIndex, SearchService
 from app.schemas.diagnostics import DiagnosticsResponse
+from app.schemas.experiments import AdapterTrial, Expansion, ExpansionRequest
 from app.schemas.explanation import AskRequest, AskResponse, ExplanationStatus
 from app.schemas.repository import (
     ImportResponse,
@@ -30,7 +41,7 @@ from app.schemas.repository import (
     RepositoryImport,
     SourceFile,
 )
-from app.schemas.search import CompareRequest, SearchRequest, SearchResponse, SimilarRequest
+from app.schemas.search import CompareRequest, Route, SearchRequest, SearchResponse, SimilarRequest
 from app.storage.models import Snapshot
 from app.storage.store import SnapshotStore
 from app.workers.indexing_worker import IndexBusy, IndexingWorker
@@ -108,8 +119,43 @@ def create_app(
         return learning
 
     routes.register(app, active, learning_service)
+    exploration_routes.register(app, active)
+    adapter_lock = Lock()
+
+    @app.post("/api/expand", response_model=Expansion)
+    def expansion(body: ExpansionRequest):
+        return expand(active(body.repo_id, body.index_version), body, worker)
+
+    @app.post("/api/adapter", response_model=AdapterTrial)
+    def adapter(body: CompareRequest):
+        snapshot = active(body.repo_id, body.index_version)
+        if snapshot.embedding != worker.embedder.config:
+            raise HTTPException(409, "Embedding configuration changed. Reindex this repository.")
+        engine = learning_service()
+        if not adapter_lock.acquire(blocking=False):
+            raise HTTPException(409, "Another adapter experiment is running. Retry shortly.")
+        try:
+            rows = engine.adapter_examples(
+                engine.key(body.repo_id, snapshot), snapshot.version, body.query
+            )
+            vector = worker.embed_query(body.query)
+            if not any(vector):
+                raise HTTPException(422, "Enter a query with encodable terms.")
+            return trial(snapshot, body, vector, rows, settings.demo)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            LOGGER.error("Adapter experiment failed (%s)", type(exc).__name__)
+            raise HTTPException(
+                503, "Adapter experiment unavailable. Standard search is unchanged."
+            ) from exc
+        finally:
+            adapter_lock.release()
+
     if settings.demo:
         demo.register(app, active, learning_service)
+    else:
+        app.include_router(picker_router(settings.workspace.resolve()))
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -166,6 +212,8 @@ def create_app(
             raise HTTPException(404, "Unknown symbol in this index.") from exc
         return dict(repo_id=request.repo_id, index_version=snapshot.version, results=results)
 
+    app.get("/api/evaluation")(report)
+
     @app.get("/api/ml/status")
     def status():
         def details(model):
@@ -187,9 +235,9 @@ def create_app(
             "reranker": details(scorer) if scorer else None,
         }
 
-    def retrieve(request: SearchRequest, snapshot: Snapshot):
+    def retrieve(request: SearchRequest, snapshot: Snapshot, trace=None):
         try:
-            return service.retrieve(request, snapshot)
+            return service.retrieve(request, snapshot, trace=trace)
         except IncompatibleIndex as exc:
             raise HTTPException(
                 409, "Embedding configuration changed. Reindex this repository."
@@ -205,12 +253,22 @@ def create_app(
         start = perf_counter()
         snapshot = active(request.repo_id)
         session = None
+        trace = {}
+        intent = classify(request.query)
+        decision = None
+        if request.mode == "auto":
+            if request.feedback or request.adaptive:
+                raise HTTPException(400, "Feedback requires explicit hybrid mode.")
+            decision = route(request.query, intent, snapshot.lexical.postings,
+                             snapshot.embedding == worker.embedder.config)
+            request = request.model_copy(update={"mode": decision.mode})
         if request.feedback or request.adaptive:
             if request.mode != "hybrid":
                 raise HTTPException(400, "Feedback requires hybrid mode.")
             try:
                 results, session, comparison = learning_service().search(request, snapshot)
                 ranking = comparison.ranking
+                trace = comparison.raw
             except IncompatibleIndex as exc:
                 raise HTTPException(
                     409, "Embedding configuration changed. Reindex this repository."
@@ -220,11 +278,27 @@ def create_app(
                     503, "Adaptive search unavailable. Retry without feedback."
                 ) from exc
         else:
-            results, ranking = retrieve(request, snapshot)
+            try:
+                results, ranking = retrieve(request, snapshot, trace)
+            except HTTPException as exc:
+                if not decision or decision.mode == "lexical" or exc.status_code != 503:
+                    raise
+                decision = Route(mode="lexical", reason="Query encoding unavailable. Using BM25.")
+                request = request.model_copy(update={"mode": "lexical"})
+                results, ranking = retrieve(request, snapshot)
+        confidence = session.confidence if session else None
+        if confidence:
+            confidence.simulated = settings.demo
         return SearchResponse(
             repo_id=request.repo_id,
             index_version=snapshot.version,
             query=request.query,
+            intent=intent,
+            route=decision,
+            confidence=confidence,
+            suggestion=suggest(session) if session else None,
+            rationales=explain(request,results,snapshot,settings.hybrid,trace,session,ranking)
+            if results else None,
             results=results,
             ranking=ranking,
             session=session.token if session else None,

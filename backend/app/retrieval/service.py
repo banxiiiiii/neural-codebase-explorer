@@ -46,7 +46,7 @@ class SearchService:
         self.hybrid = hybrid
         self.reranker = reranker
 
-    def retrieve(self, request: SearchRequest, snapshot: Snapshot):
+    def retrieve(self, request: SearchRequest, snapshot: Snapshot, *, trace=None):
         if request.mode == "lexical":
             return snapshot.lexical.search(request.query, request.top_k), None
         if snapshot.embedding != self.worker.embedder.config:
@@ -58,7 +58,7 @@ class SearchService:
             return snapshot.dense.search(vector, request.top_k), None
         size = max(20, request.top_k) if request.rerank else request.top_k
         pool = hybrid_search(
-            snapshot.dense, snapshot.lexical, vector, request.query, size, self.hybrid
+            snapshot.dense, snapshot.lexical, vector, request.query, size, self.hybrid,trace=trace
         )
         if request.rerank:
             results, info = rescore(self.reranker, request.query, pool)

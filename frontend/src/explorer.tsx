@@ -5,6 +5,9 @@ import { useVotes } from "./feedback.js";
 import { Compare, Models } from "./compare.js";
 import { ResultCard } from "./results.js";
 import { RepositoryMap } from "./repository-map.js";
+import { AnalysisPanel } from "./analysis.js";
+import { Experiments } from "./experiments.js";
+import { ConfidenceSummary, RankDetails, ReviewPrompt } from "./insights.js";
 
 export type OpenLinked = (owner: Scope, result: SourceRef) => void;
 
@@ -20,8 +23,10 @@ export function Explorer({
   linked: OpenLinked;
 }) {
   const feedback = useVotes(data);
+  const [dismissed, dismiss] = useState<string[]>([]);
   const [selected, select] = useState<SourceRef | undefined>(data.results[0]);
-  const [tab, setTab] = useState("Map");
+  const tabs = ["Map", "Similar", "Graph", "Clones", "Anomalies", "Compare", "Models", "Experiments"] as const;
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Map");
   const choose: OpenLinked = (owner, hit) => {
     select(hit);
     linked(owner, hit);
@@ -29,9 +34,12 @@ export function Explorer({
   return (
     <div className="explorer">
       <div className="hit-list">
+        {data.confidence && <ConfidenceSummary report={data.confidence}/>}
         {feedback.error && <p role="alert">{feedback.error}</p>}
         {feedback.results.map((result, index) => (
           <div key={result.chunk_id} className={selected?.symbol_id === result.symbol_id ? "picked" : ""}>
+            {feedback.suggestion?.symbol_id===result.symbol_id && !dismissed.includes(result.symbol_id) &&
+              <ReviewPrompt suggestion={feedback.suggestion} onSkip={()=>dismiss(ids=>[...ids,result.symbol_id])}/>}
             {data.session && (
               <div className="voting" role="group" aria-label={"Feedback for " + result.symbol_name}>
                 {[1, -1, 0].map((v) => (
@@ -56,19 +64,27 @@ export function Explorer({
                 select(r);
                 open(r);
               }}
-            />
+            >
+              {data.rationales?.[result.chunk_id] && <RankDetails info={data.rationales[result.chunk_id]}
+                estimate={data.confidence?.estimates[result.symbol_id]} simulated={data.confidence?.simulated}
+                initial={data.results.indexOf(result)+1} current={index+1} vote={feedback.votes[result.symbol_id]}/>}
+            </ResultCard>
           </div>
         ))}
       </div>
       <aside className="insights">
         <nav aria-label="Search insights">
-          {["Map", "Similar", "Compare", "Models"].map((name) => (
+          {tabs.map((name) => (
             <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>
               {name}
             </button>
           ))}
         </nav>
+        {(tab === "Graph" || tab === "Clones" || tab === "Anomalies") &&
+          <AnalysisPanel key={tab + (tab === "Anomalies" ? "" : selected?.symbol_id)}
+            view={tab} owner={data} selected={selected} choose={tab === "Clones" ? linked : choose} />}
         {tab === "Compare" && <Compare data={data} choose={choose} />}
+        {tab === "Experiments" && <Experiments data={data} selected={selected} open={linked} />}
         {tab === "Models" && <Models data={data} />}
         {tab === "Similar" && (
           <Similar key={selected?.symbol_id} selected={selected} data={data} choose={choose} />

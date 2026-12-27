@@ -17,8 +17,8 @@ implementation stops at Section 14. Keep later work in separate increments.
   tested, and replaced independently. Avoid unnecessary cross-module coupling.
 - Defer manual browser acceptance until the goal features are implemented; the
   user will perform it then. Continue automated checks during implementation.
-- Defer human review of benchmark judgments until the system is built and
-  integrated. Continue development without waiting for that review; keep labels
-  as drafts and results provisional until actual human review occurs.
+- Use the Phase 11 source audit and provisional rescore for benchmark delivery
+  per the user's latest direction. Keep labels as drafts and results
+  provisional until actual independent human review occurs.
 - Defer live explanation-provider API/model checks to Phase 11 as requested by
   the user. Continue automated API and injected-provider checks during development.

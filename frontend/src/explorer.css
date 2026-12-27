@@ -80,6 +80,17 @@
   overflow-wrap: anywhere;
   font-family: monospace;
 }
+.analysis-list { max-height: none; }
+.analysis-list button { padding: .65rem; border-top: 1px solid #31463c; }
+.analysis-list .relation { color: #a5dab6; font-family: system-ui, sans-serif; }
+.graph-branches { padding-left: 1.5rem; position: relative; }
+.graph-branches::before { content: ""; position: absolute; left: .35rem; top: 0; bottom: 0;
+  border-left: 1px solid #52765d; }
+.graph-branches button { position: relative; margin: .4rem 0; border: 1px solid #35463b; }
+.graph-branches button::before { content: ""; position: absolute; width: 1.15rem;
+  left: -1.2rem; top: 50%; border-top: 1px solid #52765d; }
+.graph-branches button::after { content: ""; position: absolute; left: -1.36rem; top: calc(50% - .2rem);
+  width: .4rem; height: .4rem; border-radius: 50%; background: #a5dab6; }
 .explorer .code {
   max-height: 14rem;
 }
@@ -204,6 +215,18 @@
 .insights .model button {
   margin-top: 0.5rem;
 }
+.experiment { font-size: .88rem; }
+.experiment select { margin-top: .35rem; }
+.experiment header { color: #cfecd9; font-weight: 600; margin-bottom: .7rem; }
+.experiment .run-trial { border-color: #52765d; background: #244330; margin: .35rem 0; }
+.trial-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+.impact-path, .trial-columns > div { border-top: 1px solid #35463b; padding-top: .7rem; }
+.impact-path button, .trial-columns button {
+  text-align: left; width: 100%; white-space: normal; overflow-wrap: anywhere;
+  padding: .45rem; margin-bottom: .35rem; background: #18261e;
+}
+.impact-path button span, .trial-columns button span { color: #97d5ac; font-size: .78rem; }
+.trial-columns button span { display: block; }
 .cluster-key {
   display: flex;
   flex-wrap: wrap;

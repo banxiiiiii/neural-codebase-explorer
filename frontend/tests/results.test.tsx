@@ -52,7 +52,7 @@ test("exploration keeps rankings, voting and source controls together", async ()
     score:.032,commit_sha:"fixture",start_line:3,end_line:3};
   const html=renderToStaticMarkup(<Explorer data={{repo_id:"repo",index_version:"v",session:"token",
     results:[result],latency_ms:2,query:"Q"}} open={()=>{}} linked={()=>{}}/>);
-  for (const label of ["Map","Similar","Compare","Models","Feedback for scale","Useful","Undo","Open source","0.0320"]) {
+  for (const label of ["Map","Similar","Graph","Clones","Anomalies","Compare","Models","Feedback for scale","Useful","Undo","Open source","0.0320"]) {
     assert.ok(html.includes(label),label);
   }
   assert.ok(!html.includes("token"));

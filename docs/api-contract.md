@@ -11,11 +11,20 @@ commits; public `POST /api/repos` behavior remains default-branch import.
 | Method | Path | Current behavior |
 | --- | --- | --- |
 | GET | `/api/health` | Process status and configured embedding backend ID |
-| POST | `/api/repos` | Accepts local folders or public GitHub HTTPS URLs, returns `202` with `repo_id` and `job_id` |
+| GET | `/api/evaluation` | Saved retrieval and intent aggregates plus current process readings |
+| POST | `/api/imports/pick` | Local native dialog for a folder or Python file. Returns a relative path or null on cancel |
+| POST | `/api/repos` | Accepts local folders, single Python files or public GitHub HTTPS URLs, returns `202` with `repo_id` and `job_id` |
 | GET | `/api/repos` | Repository metadata, with a nullable active index version and source revision |
 | GET | `/api/jobs/{job_id}` | Job status, progress from 0 to 1, and a nullable error |
 | GET | `/api/jobs/{job_id}/diagnostics` | Available scan/parser details for a retained indexing attempt, including failed jobs |
 | POST | `/api/search` | Ranked results from one repository's active index |
+| POST | `/api/graph` | Static relationships within two steps of an indexed symbol |
+| POST | `/api/graph/learned` | Snapshot-trained GraphSAGE neighbor preview |
+| POST | `/api/impact` | Reverse dependency paths and experimental review priorities |
+| POST | `/api/expand` | Original and expanded BM25 rankings |
+| POST | `/api/adapter` | Temporary query adapter training and Dense comparison |
+| POST | `/api/clones` | Potential duplicate implementations for one callable |
+| POST | `/api/anomalies` | Repository-wide function and method outliers |
 | GET | `/api/explanations` | Explanation configuration status; does not contact a model |
 | POST | `/api/ask` | Optional explanation with citations validated against one retrieved snapshot |
 | GET | `/api/repos/{repo_id}/files` | Sorted list of captured repository-relative Python paths |
@@ -41,6 +50,146 @@ lexical scores are positive BM25 values, which can exceed 1; hybrid uses RRF sco
 Scores are relative
 to the selected method/query/corpus and are not calibrated across modes. Dense
 is the default. Unsupported remote sources receive HTTP 400. See optional reranking below.
+
+## Query intent (Phase 19)
+
+`POST /api/search` accepts the same request. A successful response can include
+an optional top-level `intent` alongside `results`, including on an empty result
+list. For example, a query of `normalize_inputs` returns an object like
+`{"label":"exact_symbol","score":0.9848}` (rounded here).
+
+| Label | Intended request |
+| --- | --- |
+| `exact_symbol` | Look up a named identifier, qualified symbol or file |
+| `semantic` | Find or explain behavior described in words |
+| `test_discovery` | Locate tests and coverage |
+| `class_discovery` | Find classes or subclasses |
+| `similarity` | Find related or equivalent implementations |
+
+Each of these labels includes a finite `score` in [0, 1] from the local
+classifier. This uncalibrated score concerns only query intent. The classifier
+returns `{"label":"uncertain"}` without a score for insufficient evidence or
+ambiguous scores. If the packaged model is unavailable the response omits
+`intent`. Server latency includes classification.
+
+The field is advisory in manual modes, including reranking and feedback.
+Auto can use the prediction when choosing a retrieval method.
+The classifier receives only the trimmed query
+and stores no query history. See [evaluation and limits](phases/phase-19-query-intent.md).
+
+## Automatic routing (Phase 20)
+
+`POST /api/search` accepts `"mode":"auto"`. Only Auto includes the response
+field `route`, an object containing the actual `mode` (`lexical`, `dense` or
+`hybrid`) and a human-readable `reason`. The score scale follows that mode.
+Auto falls back to lexical on incompatible indexes or failed query encoding.
+Reranking, feedback and adaptive ranking require explicit hybrid mode and
+return 400 with Auto. Compare keeps fixed baselines. Ask accepts fixed modes
+only. For Auto the UI passes the resolved mode after a successful search.
+
+## Snapshot analysis (Phases 21–23)
+
+All three POST bodies require `repo_id` and `index_version`. Optional `top_k`
+is an integer from 1 to 50, default 8. Graph and clones also require
+`symbol_id`. An unknown repository or symbol returns 404. Missing active or
+stale versions return 409. Invalid payloads return 422. Results echo
+`repo_id` and `index_version`. Each entry in `results` contains a relative
+`score` in [0, 1] and a `source` object with `symbol_id`, `symbol_name`,
+`chunk_id`, `file_path`, `start_line` and `end_line` for the first indexed
+fragment. Lines are one-based and inclusive. Use the returned version for
+source requests. Scores are specific to each method.
+
+- `/api/graph` returns direct neighbors first with `relations` described from
+  the seed and `via: null`. Two-step neighbors carry an empty relation list
+  and a representative intermediate source reference in `via`. Links are
+  inferred from syntax and can be missing or ambiguous.
+- `/api/clones` reports `eligible` for the seed. Ineligible symbols return
+  an empty list. Eligible pairs scoring at least 0.65 include `syntax` and
+  `operations` overlap in [0, 1] and `cosine` in [-1, 1]. Scores are
+  uncalibrated. The seed is excluded.
+- `/api/anomalies` returns `count` of complete callables and `minimum` (8).
+  Too few or identical observations yield an empty list. Rows scoring at
+  least 0.55 include up to two `differences` with `metric`, `value` and
+  `median`. The comparisons are descriptive and do not imply defects.
+
+## Evaluation and search insights (Phases 24–27)
+
+**GET /api/evaluation** takes no parameters. The response includes draft
+`status`, benchmark run fingerprint `run`, `encoder`, `retrieval`, `intent`
+and `runtime`. The retrieval object has `all`, `dev` and `test` splits, each
+with lexical, dense and hybrid rows. Each contains `queries`, `recall_at_5`,
+`mrr_at_10`, `ndcg_at_10`, `latency_p50_ms` and `latency_p95_ms`.
+The packaged aggregates score the saved predictions against the current draft
+dataset. The run fingerprint identifies the original prediction run.
+Intent includes ordered `labels`, confusion `matrix` (expected rows, predicted
+columns), per-class `metrics` (precision, recall, f1), `count`, `accuracy`,
+`coverage` and `macro_f1`. The final column counts uncertain predictions.
+Runtime contains cumulative `cpu_seconds`, nullable `rss_mib` and nullable
+`cuda` with allocated and peak MiB. A missing or invalid saved report gives
+503. The UI separately requests the active scope's existing ranker history.
+
+**POST /api/search** has no new required inputs. These additive response
+fields leave the Section 6 results and line ranges unchanged.
+
+- `confidence` is available on nonempty Hybrid searches with feedback or
+  adaptive ranking. It reports `state` (collecting, ready, inconclusive or
+  unavailable), matching `groups`, `train`, `validation`, demo flag
+  `simulated` and `estimates` by symbol ID. Only ready estimates contain
+  values in [0, 1]. Optional `brier` and `baseline` compare held-out mean
+  squared error with a constant training vote rate. The pilot estimates the
+  chance of a useful vote among judged results at an original rank.
+- `suggestion` contains an unvoted `symbol_id` from this session and a
+  `reason` of `uncertainty`, `disagreement` or `margin`. It is absent when
+  no result is suggested. **POST /api/feedback** returns updated `order`,
+  `votes` and the next `suggestion` or null. Dismissal is local to the UI.
+- `rationales` maps returned chunk IDs to initial ranking `method`, `total`,
+  optional prior-stage `original_rank` and `contributions` (name and signed
+  value). BM25 groups terms beyond the first seven when over eight terms
+  contribute. Hybrid uses chunk positions inside each RRF candidate window.
+  An activated ranker reports the linear score that ordered the hits. Its
+  total can differ from the underlying retrieval score. Dense and successful
+  neural scoring expose no internal contributions. Local votes can subsequently
+  reorder results without changing these initial explanations.
+
+## Stage B experiments (Phases 28–31)
+
+All four POST requests require `repo_id` and `index_version`. The server
+selects one completed snapshot and echoes both fields. A stale or missing
+active version gives 409, an unknown repository or symbol gives 404 and
+invalid bodies give 422. Optional integer `top_k` accepts 1–50. The two
+symbol methods default to 8 and require `symbol_id`. The two query methods
+default to 10 and require a trimmed `query` of 1–1000 characters.
+
+- **GraphSAGE** at `/api/graph/learned` returns `metrics` with static
+  undirected `edges`, matched positive/negative `pairs`, held-out
+  `validation` count and nullable `baseline` and `learned` agreement.
+  The latter are fractions with half credit for ties. Each entry in
+  `results` has a versioned `source` reference, learned `cosine`, original
+  `baseline` cosine and direct `relations`. An empty list can mean the
+  selected symbol is isolated or there are fewer than five training and
+  validation pairs combined. No independent link is asserted for neighbors.
+- **Change impact** at `/api/impact` takes `change` of `signature`
+  (default) or `behavior`. The response includes `count` before truncation
+  and `results` ranked by experimental `score`. Each `path` contains one
+  to three ordered steps with `relation` and `source`. The last step is
+  the potential dependent. The score has no calibrated failure interpretation.
+- **Query expansion** at `/api/expand` accepts integer `max_terms` from 1–5
+  (default 3). It returns `terms`, the number of positive `dense_seeds`,
+  BM25 `baseline` and expanded `results`. If the query encoder is unavailable
+  or incompatible the lexical seeds still work. Empty terms preserve BM25.
+- **Embedding adapter** at `/api/adapter` returns original Dense `baseline`,
+  preview `results`, `rank`, `training` and `validation` question counts,
+  demo flag `simulated` and validation pair agreement `before` and `after`.
+  These last two are null with `state: collecting`, which returns empty
+  preview results. Otherwise state is `improved` or `inconclusive`. A
+  concurrent trial or incompatible encoder gives 409. An unencodable
+  zero vector gives 422. Unavailable feedback or encoding gives 503.
+
+Query comparisons return standard SearchResult rows in both lists.
+All previews use one-based inclusive ranges and the returned snapshot version.
+The experiments never save new votes, activate a model or change the index.
+An explicit vote that completes a positive/negative pair now reserves the
+question's stable split ordinal immediately, shared with Phases 16 and 25.
 
 ## Optional explanations (Phase 9)
 
@@ -174,11 +323,31 @@ needs no new disk index or live source/network read. An in-flight request retain
 its captured snapshot even if another version publishes during query encoding.
 See [hybrid policy and examples](hybrid-search.md).
 
+## Local selection and single-file imports (Phase 18)
+
+The normal local app posts `{"source_type":"local"}` for a folder or
+`{"source_type":"local_file"}` for a Python file to `/api/imports/pick`.
+The picker accepts no initial path from the caller. It starts at the configured
+workspace on the backend desktop. It requires a loopback client and host, matching
+`Origin` and `X-NCE-Picker: 1`. It is absent from demo mode. Responses include
+`{"source":"src/forecast.py"}`, `{"source":"."}` for the workspace itself, or
+`{"source":null}` on cancel. Selection never starts a job. Invalid paths return
+400, nonlocal or missing browser guards 403, another open dialog 409, invalid
+request fields 422, and unavailable dialogs or a five-minute timeout 503.
+
+To index only the selected file, post
+`{"source_type":"local_file","source":"src/forecast.py"}` to `/api/repos`.
+The same workspace and exclusion rules apply to manual paths and dialog selections.
+The worker rechecks the file before capture. Unreadable, binary, oversized or
+non-UTF-8 input fails the job. The repository records the workspace-relative path
+and `local_file` type. Its single captured source path is the basename, e.g.
+`forecast.py`, in files, results and previews. Folder imports keep their existing
+identity and default `local` type. Source ranges remain one-based and inclusive.
+
 ## Public GitHub imports (Phase 5)
 
 Use `{"source_type":"public_git","source":"https://github.com/owner/repo"}`.
-`source_type: "local"` remains the default. Existing Section 6 schemas and frontend
-wire fields are unchanged; the frontend import method now accepts either source type.
+`source_type: "local"` remains the default.
 Only GitHub public default branches are supported. HTTPS is required, with no
 credentials, explicit port, query, fragment, or nested web path. A trailing `.git`
 and slash are allowed; casing is normalized for identity. Invalid/unsupported URLs

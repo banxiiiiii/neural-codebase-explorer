@@ -31,6 +31,22 @@ test("search submits the selected repository and opens the result version", asyn
   assert.equal(fetch.mock.callCount(), 2);
 });
 
+test("native selection only requests a path and preserves cancellation and API errors", async t => {
+  const types: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, options?: RequestInit) => {
+    assert.equal(url, "/api/imports/pick");
+    assert.equal(options?.method, "POST");
+    assert.equal(new Headers(options.headers).get("X-NCE-Picker"), "1");
+    types.push(JSON.parse(String(options.body)).source_type);
+    if (types.length === 3) return Response.json({ detail: "Enter a path." }, { status: 503 });
+    return Response.json({ source: types.length === 1 ? null : "src/café #1.py" });
+  });
+  assert.equal((await api.pick("local")).source, null);
+  assert.equal((await api.pick("local_file")).source, "src/café #1.py");
+  await assert.rejects(api.pick("local"), /Enter a path/);
+  assert.deepEqual(types, ["local", "local_file", "local"]);
+});
+
 test("storage rejection gives an actionable import error", async (t) => {
   t.mock.method(globalThis, "fetch", async () => Response.json({
     detail: "Storage could not accept this indexing job.",
@@ -70,9 +86,11 @@ test("import sends local and public Git source types through the existing contra
     return Response.json({ repo_id: "repo", job_id: "job" }, { status: 202 });
   });
   await api.import("sample_python_repo");
+  await api.import("src/utils.py", "local_file");
   await api.import("https://github.com/team/fixture", "public_git");
   assert.deepEqual(bodies, [
     { source_type: "local", source: "sample_python_repo" },
+    { source_type: "local_file", source: "src/utils.py" },
     { source_type: "public_git", source: "https://github.com/team/fixture" },
   ]);
 });

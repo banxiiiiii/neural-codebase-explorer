@@ -40,8 +40,7 @@ class BM25Index:
             MappingProxyType({term: tuple(hits) for term, hits in postings.items()}),
         )
 
-    def scored_chunks(self, query: str) -> list[tuple[float, CodeChunk]]:
-        scores = defaultdict(float)
+    def term_scores(self, query: str):
         # Query terms contribute once, in stable order for reproducible float addition.
         for term in sorted(set(tokenize(query))):
             hits = self.postings.get(term, ())
@@ -50,7 +49,12 @@ class BM25Index:
             idf = math.log1p((len(self.chunks) - len(hits) + 0.5) / (len(hits) + 0.5))
             for ordinal, frequency in hits:
                 norm = K1 * (1 - B + B * self.lengths[ordinal] / self.average_length)
-                scores[ordinal] += idf * frequency * (K1 + 1) / (frequency + norm)
+                yield ordinal,term,idf * frequency * (K1 + 1) / (frequency + norm)
+
+    def scored_chunks(self, query: str) -> list[tuple[float, CodeChunk]]:
+        scores = defaultdict(float)
+        for ordinal,_,score in self.term_scores(query):
+            scores[ordinal]+=score
         return [(score, self.chunks[ordinal]) for ordinal, score in scores.items() if score > 0]
 
     def candidates(self, query: str, limit: int) -> list[tuple[float, CodeChunk]]:

@@ -13,6 +13,31 @@ ROOT = Path(__file__).resolve().parent
 PLATFORM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
 
 
+def backend_status(python: Path) -> tuple[bool, str]:
+    """Check the selected interpreter and core dependencies without starting the app."""
+    if not python.is_file():
+        return False, "missing, run setup"
+    probe = (
+        "import sys\n"
+        "if sys.version_info < (3, 11): sys.exit(2)\n"
+        "import fastapi, numpy, pytest, qdrant_client, ruff, tree_sitter_python, uvicorn\n"
+        "print(sys.version.split()[0])"
+    )
+    try:
+        result = subprocess.run(
+            [str(python), "-I", "-B", "-c", probe], capture_output=True, timeout=20
+        )
+    except subprocess.TimeoutExpired:
+        return False, "startup or imports timed out"
+    except OSError as error:
+        return False, f"cannot start: {error}. Check --env"
+    if result.returncode == 2:
+        return False, "requires Python 3.11 or later"
+    if result.returncode:
+        return False, "startup or dependency check failed, check --env or run setup"
+    return True, f"ready, Python {result.stdout.decode('ascii', errors='replace').strip()}"
+
+
 def demo_directory(root: Path, fresh: bool = False) -> Path:
     """Reset by rotating the demo pointer. Never delete a user or demo directory."""
     base = root.resolve() / ".local" / "demo-runs"
@@ -138,31 +163,42 @@ def main() -> int:
         )
 
     def run(command, directory):
-        subprocess.run(
-            [str(value) for value in command], cwd=directory, env=process_env, check=True
-        )
+        try:
+            subprocess.run(
+                [str(value) for value in command], cwd=directory, env=process_env, check=True
+            )
+        except OSError as error:
+            parser.error(f"Cannot start {command[0]}: {error}. Run doctor to check your setup.")
 
     if sys.version_info < (3, 11):
         parser.error("Python 3.11 or later is required")
     node_version = ()
     if node:
         try:
-            result = subprocess.run([node, "--version"], capture_output=True, text=True, check=True)
+            result = subprocess.run(
+                [node, "--version"], capture_output=True, text=True, check=True, timeout=10
+            )
             node_version = tuple(
                 int(part) for part in result.stdout.strip().removeprefix("v").split(".")
             )
-        except (OSError, ValueError, subprocess.CalledProcessError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             pass
     node_ready = node_version >= (22, 12)
     if args.command == "doctor":
-        print(f"Platform: {PLATFORM}\nPython: {sys.version.split()[0]}")
-        print(f"Backend environment: {python} ({'ready' if python.is_file() else 'run setup'})")
+        backend_ready, status = backend_status(python)
+        modules = ROOT / "frontend" / "node_modules"
+        frontend_ready = all(
+            (modules / package / "package.json").is_file() for package in ("vite", "typescript")
+        )
+        print(f"Platform: {PLATFORM}\nLauncher Python: {sys.version.split()[0]}")
+        print(f"Backend environment: {python} ({status})")
         print(f"npm: {npm or 'install Node.js 22.12+ and open a new terminal'}")
         print(
             f"Node: {'.'.join(map(str, node_version)) if node_version else 'unavailable'} (requires 22.12+)"
         )
+        print(f"Vite and TypeScript: {'installed' if frontend_ready else 'missing, run setup'}")
         print(f"Data directory: {process_env['NCE_DATA_DIR']}")
-        return 0 if python.is_file() and npm and node_ready else 1
+        return 0 if backend_ready and npm and node_ready and frontend_ready else 1
     if not npm or not node_ready:
         parser.error("Install Node.js 22.12+ (including npm), then open a new terminal")
     if args.command == "setup":

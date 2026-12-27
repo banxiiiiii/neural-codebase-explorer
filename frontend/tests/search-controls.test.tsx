@@ -1,9 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { modeLabel, SearchControls } from "../src/search-controls.js";
+import { modeLabel, QueryIntentSummary, SearchControls } from "../src/search-controls.js";
+
+test("intent details distinguish a model score from the selected search mode", () => {
+  const html = renderToStaticMarkup(<QueryIntentSummary intent={{label: "test_discovery", score: 0.836}} />);
+  assert.match(html, /Predicted intent/);
+  assert.match(html, /Test discovery/);
+  assert.match(html, /0\.84 out of 1/);
+  assert.match(html, /search mode and ranking unchanged/);
+});
+
+test("uncertain classification has no score", () => {
+  const html = renderToStaticMarkup(<QueryIntentSummary intent={{label: "uncertain"}} />);
+  assert.match(html, /Uncertain/);
+  assert.doesNotMatch(html, /model score/);
+});
 
 const callbacks = { onQuery: () => {}, onMode: () => {}, onSubmit: () => {} };
+
+test("automatic routing is explicit and explains its use of intent", () => {
+  const html = renderToStaticMarkup(<SearchControls {...callbacks} query="predict"
+    mode="auto" disabled={false} />);
+  assert.match(html, /value="auto" selected="">Auto/);
+  assert.match(html, /Chooses BM25, Dense or Hybrid/);
+  const detail = renderToStaticMarkup(<QueryIntentSummary automatic intent={{label:"semantic", score:.8}} />);
+  assert.match(detail, /Auto can use this label/);
+});
 
 test("search controls offer all three modes and preserve selected BM25 query", () => {
   const html = renderToStaticMarkup(<SearchControls {...callbacks} query="normalize_inputs"

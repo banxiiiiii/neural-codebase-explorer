@@ -3,10 +3,9 @@
 Phase 10 strengthens lifecycle consistency and UI recovery. Increment 10A adds
 native Windows capture and shared [cross-platform development](cross-platform-development.md).
 Earlier Windows/WSL limitations in phase reports describe their original checkpoints.
-The required application
-remains a single-process, local, read-only Python search tool. Live explanation API/model
-verification is explicitly scheduled for **Phase 11**, alongside user browser acceptance
-and human review. No LLM key/service is needed for the following automated checks.
+The application runs as a single local process and treats imported Python as read-only
+data. The automated checks run with explanations disabled. See the
+[delivery report](delivery.md) for Windows verification and the demo.
 
 ## Working through interruptions
 
@@ -105,8 +104,8 @@ offline embeddings and disabled generation. Production journeys use each OS's na
 scanner. Windows capture and lifecycle are verified locally without WSL. A configured
 job does not establish a successful remote run. Windows 11 is the acceptance target. No OS installation was attempted.
 
-Phase 11 must record supported-host/CI results, clean onboarding, user browser and
-keyboard acceptance, human benchmark/answer review, and the deferred live provider
-API/model check when a model is explicitly configured. Keep generative explanations
-disabled and their live check pending while no suitable model is available. See
-[Phase 10 evidence](phases/phase-10-hardening.md) and the [roadmap](../ROADMAP.md).
+Phase 11 verified clean Windows onboarding, headless Chrome and keyboard navigation,
+and an automated source audit of the benchmark. Scores retain draft provenance.
+Physical picker acceptance, remote CI and live explanation verification remain
+open. Keep explanations disabled until a suitable local model is configured.
+[Phase 11 evidence](phases/phase-11-delivery.md)

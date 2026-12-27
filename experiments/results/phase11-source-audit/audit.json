@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "method": "automated_source_integrity",
+  "corpus_fingerprint": "b537bfce8c98bb5d62b01283d1477b9447904049a4df64d77c164eeffaf479ba",
+  "judgments_fingerprint": "13267dc21b04881a96b1146aec60d3355f477f17451531ca88b4a1170d5c0d66",
+  "queries": 60,
+  "judgments": 75,
+  "verified_chunks": 556,
+  "query_splits": {
+    "dev": 18,
+    "test": 42
+  },
+  "query_categories": {
+    "behavioral": 12,
+    "conceptual": 12,
+    "exact_symbol": 12,
+    "configuration": 12,
+    "navigation": 12
+  },
+  "review_counts": {
+    "draft": 60
+  },
+  "findings": [
+    {
+      "query_id": "itsdangerous-06",
+      "same_file_name_collisions": [
+        "a0c8341e69f35bf3a71576df582146b6f0b3ca6fb572044fdce60f5ded0263cd"
+      ],
+      "dev_target_overlap": []
+    },
+    {
+      "query_id": "itsdangerous-14",
+      "same_file_name_collisions": [
+        "ba9eb90deceb6b36ae77c328bd4e1962e48be147ed99eea4eecfa0359cfc2cba"
+      ],
+      "dev_target_overlap": []
+    },
+    {
+      "query_id": "itsdangerous-20",
+      "same_file_name_collisions": [],
+      "dev_target_overlap": [
+        "c4d6a53971656aef1e545e0ab61721fba63a334f025ffd8098ba8e55a192bbec"
+      ]
+    },
+    {
+      "query_id": "markupsafe-14",
+      "same_file_name_collisions": [],
+      "dev_target_overlap": [
+        "746532793bee5fe31b200928f6b40a7204b422b0a49932d486888b40883f08e5"
+      ]
+    },
+    {
+      "query_id": "markupsafe-19",
+      "same_file_name_collisions": [],
+      "dev_target_overlap": [
+        "cb1897d7c0180bdd1b1289db79c7318546a9cef1ef433fd841327077cfd3b475"
+      ]
+    },
+    {
+      "query_id": "markupsafe-20",
+      "same_file_name_collisions": [],
+      "dev_target_overlap": [
+        "d61047e835a6e5d84d576dfabe4957df471ed851da4e32fc3e5386cf9a12485b"
+      ]
+    }
+  ]
+}

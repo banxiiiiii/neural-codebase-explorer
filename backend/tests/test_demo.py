@@ -67,6 +67,46 @@ def test_isolated_demo(tmp_path, monkeypatch):
             )
             replay = client.post("/api/demo/replay", json=scope)
             assert replay.json()["submitted"] == 30
+            prediction = client.post(
+                "/api/search",
+                json=dict(
+                    repo_id=repo, query="Where are features centered?", mode="hybrid", feedback=True
+                ),
+            ).json()
+            assert prediction["confidence"]["simulated"]
+            assert prediction["confidence"]["groups"] == 30
+            assert prediction["suggestion"]["symbol_id"] in {
+                row["symbol_id"] for row in prediction["results"]
+            }
+            assert client.get("/api/evaluation").json()["status"] == "PROVISIONAL_DRAFT_LABELS"
+            trial_request = dict(**scope, query="Where are features centered?")
+            tuned = client.post("/api/adapter", json=trial_request)
+            assert tuned.status_code == 200, tuned.text
+            trial = tuned.json()
+            assert trial["simulated"] and trial["training"] == 24 and trial["validation"] == 6
+            assert trial["results"] and 0 <= trial["after"] <= 1
+            original = client.post(
+                "/api/search", json=dict(repo_id=repo, query=trial_request["query"])
+            ).json()
+            assert original["results"] == trial["baseline"]
+            assert client.post("/api/adapter", json=trial_request).json() == trial
+            query = "Where do we normalize inputs before forecasting?"
+            expanded = client.post("/api/expand", json=dict(**scope, query=query)).json()
+            assert "normalize_inputs" in expanded["terms"]
+            seed = next(r for r in expanded["results"] if r["symbol_name"] == "normalize_inputs")
+            body = dict(**scope, symbol_id=seed["symbol_id"])
+            graph = client.post("/api/graph/learned", json=body).json()
+            impact = client.post("/api/impact", json=body).json()
+            assert graph["metrics"]["validation"] == 6
+            assert impact["results"][0]["path"][0]["source"]["symbol_name"] == "prepare_features"
+            print(
+                "Stage B offline demo",
+                graph["metrics"],
+                expanded["terms"],
+                "adapter",
+                trial["before"],
+                trial["after"],
+            )
             deadline = monotonic() + 5
             while monotonic() < deadline:
                 status = client.get("/api/rankers", params=scope).json()
